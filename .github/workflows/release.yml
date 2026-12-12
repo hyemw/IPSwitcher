@@ -1,0 +1,56 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - name: Generate icon
+        run: |
+          pip install pillow
+          python tools/make_icon.py
+      - name: Build
+        run: dotnet build src/IPSwitcher.csproj -c Release
+      - name: Package unsigned artifact
+        id: package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item src/bin/Release/net48/IPSwitcher.exe dist/
+          Compress-Archive -Path dist/IPSwitcher.exe -DestinationPath dist/IPSwitcher.zip
+      - name: Upload unsigned artifact
+        id: upload-unsigned
+        uses: actions/upload-artifact@v4
+        with:
+          name: IPSwitcher-unsigned
+          path: dist/IPSwitcher.exe
+      # SignPath 签名：申请通过后在仓库 Settings > Secrets and variables > Actions
+      # 配置 SIGNPATH_API_TOKEN / SIGNPATH_ORGANIZATION_ID 后取消下面注释。
+      # - name: Sign with SignPath
+      #   uses: signpath/github-action-submit-signing-request@v1.1
+      #   with:
+      #     api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+      #     organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+      #     project-slug: IPSwitcher
+      #     signing-policy-slug: release-signing
+      #     github-artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
+      #     wait-for-completion: true
+      #     output-artifact-directory: dist-signed
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/IPSwitcher.zip
+          generate_release_notes: true
