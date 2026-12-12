@@ -1,0 +1,8 @@
+bin/
+obj/
+*.user
+*.suo
+.vs/
+config.json
+switch.log
+src/IPSwitcher.ico
