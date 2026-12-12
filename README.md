@@ -1,24 +1,50 @@
 # IPSwitcher 网关切换
 
-一键切换 Windows 网关的小工具。适合家里/办公室有两条出口线路（例如主路由 + 旁路由）、需要经常来回切网关的人。
+[![Build](https://github.com/hyemw/IPSwitcher/actions/workflows/build.yml/badge.svg)](https://github.com/hyemw/IPSwitcher/actions/workflows/build.yml)
+[![Release](https://img.shields.io/github/v/release/hyemw/IPSwitcher)](https://github.com/hyemw/IPSwitcher/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/hyemw/IPSwitcher/total)](https://github.com/hyemw/IPSwitcher/releases)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+一键切换 Windows 网关的小工具。适合家里/办公室有两条出口线路（例如主路由 + 旁路由、双宽带、双出口），需要经常来回切网关的人。
+
+手动改网关要打开设置、点四五层菜单、改完还不确定生效没有。IPSwitcher 把它变成一个热键：**Ctrl+Alt+1 主线路，Ctrl+Alt+2 副线路，Ctrl+Alt+3 DHCP**，托盘右键也能切。
 
 ## 功能
 
-- 两条可命名线路（默认「主线路 / 副线路」）+ DHCP 自动获取，一键切换
+- 两条可命名线路（默认「主线路 / 副线路」，名字随便改）+ DHCP 自动获取，一键切换
 - 全局热键 Ctrl+Alt+1 / 2 / 3，托盘右键一键切换，当前线路一眼可见
-- 切换后回读配置并等待网关连通验证，失败自动回滚，可撤销上次切换
+- 切换后回读配置并等待网关连通验证（断线重连有延迟，会耐心重试），失败自动回滚，可撤销上次切换
 - DNS 主备分离：主 DNS 跟随网关，备 DNS 默认阿里云 223.5.5.5
 - IP 不变时只换默认路由，断网窗口更短
+- Google Material 风格界面，免安装，单文件 exe
 - 可选开机自启（进托盘）、可选切换时禁用 IPv6
 - 配置保存在 `%AppData%\IPSwitcher\config.json`，切换日志同目录
 
+## 适合谁
+
+- 家里有主路由 + 旁路由，想按需切换出口的
+- 双宽带 / 双出口，需要手动选线路的
+- 公司和家里网关不同，笔记本 IP 配置要来回改的
+
 ## 使用
 
-从 Releases 下载，运行后按 UAC 提示允许（修改网络配置需要管理员权限）。
-首次使用先选网卡、填好两条线路的 IP/掩码/网关，保存后即可用热键或托盘切换。
+1. 从 [Releases](https://github.com/hyemw/IPSwitcher/releases/latest) 下载 `IPSwitcher.zip`，解压
+2. 运行 `IPSwitcher.exe`，按 UAC 提示允许（修改网络配置需要管理员权限）
+3. 首次使用先选网卡、填好两条线路的 IP/掩码/网关，保存后即可用热键或托盘切换
 
 > 未签名版本下载运行时 Windows 可能弹 SmartScreen 提示，点「更多信息 → 仍要运行」。
 > 签名版发布后此提示会逐步消失，见下方 Code signing policy。
+
+## 常见问题
+
+**为什么需要管理员权限？**
+修改网卡 IP/网关/DNS 是系统级操作，Windows 要求管理员权限。本程序开源，代码就在 `src/IPSwitcher.cs`，可以自己审查或编译。
+
+**切换后提示验证失败，但其实能上网？**
+有些网关不回 ping。可以先看日志确认配置已生效；如果网关确实不回 ping，在 Issue 里告诉我你的设备型号，我来调整检测方式。
+
+**会改我其他网卡的配置吗？**
+不会，只改你选中的那张网卡。
 
 ## 本地编译
 
@@ -42,3 +68,7 @@ Free code signing provided by [SignPath.io](https://about.signpath.io), certific
 ## License
 
 [MIT](LICENSE)
+
+---
+
+如果这个小工具帮到了你，点个 Star ⭐ 是对我最大的鼓励，也能帮项目更快拿到免费代码签名，让以后的下载不再弹安全警告。
