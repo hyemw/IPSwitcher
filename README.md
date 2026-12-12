@@ -1,3 +1,5 @@
+![IPSwitcher](docs/banner.png)
+
 # IPSwitcher 网关切换
 
 [![Build](https://github.com/hyemw/IPSwitcher/actions/workflows/build.yml/badge.svg)](https://github.com/hyemw/IPSwitcher/actions/workflows/build.yml)
