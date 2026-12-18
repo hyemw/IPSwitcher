@@ -573,13 +573,13 @@ namespace IPSwitcher
                 string file = Path.Combine(dir, "mihomo_openclash.html");
                 using (Stream s = typeof(MainForm).Assembly.GetManifestResourceStream("IPSwitcher.assets.mihomo_openclash.html"))
                 {
-                    if (s == null) { SetStatus("订阅转换资源缺失"); return; }
+                    if (s == null) { SetStatus("订阅转换资源缺失", Color.FromArgb(217,48,37)); return; }
                     using (FileStream fs = new FileStream(file, FileMode.Create)) s.CopyTo(fs);
                 }
                 Process.Start(new ProcessStartInfo(file) { UseShellExecute = true });
-                SetStatus("已打开订阅转换（本地离线）");
+                SetStatus("已打开订阅转换（本地离线）", accentColor);
             }
-            catch (Exception ex) { SetStatus("打开订阅转换失败: " + ex.Message); }
+            catch (Exception ex) { SetStatus("打开订阅转换失败: " + ex.Message, Color.FromArgb(217,48,37)); }
         }
 
         private void HideToTray()
