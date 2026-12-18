@@ -1,0 +1,2921 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mihomo / OpenClash 离线配置工作台（双端版）</title>
+  <style>
+    :root {
+      --bg-base: #070b14;
+      --bg-panel: #0f172a;
+      --bg-card: #131c31;
+      --bg-input: #090e1a;
+      --border: #1e293b;
+      --border-focus: #38bdf8;
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+      --text-dim: #64748b;
+      --accent-sky: #38bdf8;
+      --accent-sky-bg: rgba(56, 189, 248, 0.14);
+      --accent-emerald: #34d399;
+      --accent-emerald-bg: rgba(52, 211, 153, 0.14);
+      --accent-indigo: #818cf8;
+      --accent-indigo-bg: rgba(129, 140, 248, 0.14);
+      --accent-amber: #fbbf24;
+      --accent-amber-bg: rgba(251, 191, 36, 0.14);
+      --accent-rose: #fb7185;
+      --accent-rose-bg: rgba(251, 113, 133, 0.14);
+      --radius-lg: 16px;
+      --radius-md: 12px;
+      --radius-sm: 8px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", Roboto, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      background-color: var(--bg-base);
+      color: var(--text-main);
+      font-family: var(--font-sans);
+      min-height: 100vh;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* 自定义滚动条 */
+    ::-webkit-scrollbar { width: 7px; height: 7px; }
+    ::-webkit-scrollbar-track { background: var(--bg-base); }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+    /* 顶部导航栏 */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(15, 23, 42, 0.92);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .topbar-inner {
+      max-width: 1640px;
+      margin: 0 auto;
+      padding: 12px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .brand-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #0ea5e9, #6366f1);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 16px rgba(14, 165, 233, 0.3);
+      flex-shrink: 0;
+    }
+
+    .brand h1 {
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      color: #fff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .brand p {
+      font-size: 12px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .status-pills {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 500;
+      border: 1px solid var(--border);
+      background: var(--bg-input);
+      color: var(--text-muted);
+    }
+
+    .pill-offline {
+      color: var(--accent-emerald);
+      border-color: rgba(52, 211, 153, 0.3);
+      background: var(--accent-emerald-bg);
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      display: inline-block;
+      flex-shrink: 0;
+    }
+    .dot-green { background: var(--accent-emerald); box-shadow: 0 0 8px var(--accent-emerald); }
+    .dot-red { background: var(--accent-rose); box-shadow: 0 0 8px var(--accent-rose); }
+    .dot-amber { background: var(--accent-amber); }
+
+    /* 主容器双栏布局 */
+    .workspace {
+      max-width: 1640px;
+      margin: 0 auto;
+      padding: 18px 20px 36px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 20px;
+      align-items: start;
+    }
+
+    @media (max-width: 1120px) {
+      .workspace {
+        grid-template-columns: 1fr;
+      }
+      .right-pane {
+        position: static !important;
+        height: 680px !important;
+      }
+    }
+
+    .left-pane {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .right-pane {
+      position: sticky;
+      top: 76px;
+      height: calc(100vh - 96px);
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* 卡片容器 */
+    .card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 16px 18px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+    }
+
+    .card-full {
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .card-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .card-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      color: #fff;
+    }
+
+    .step-badge {
+      width: 22px;
+      height: 22px;
+      border-radius: 7px;
+      background: var(--accent-sky-bg);
+      color: var(--accent-sky);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      font-size: 12px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* 模式切换器 */
+    .mode-switcher {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .mode-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 3px;
+      padding: 12px 14px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: var(--bg-input);
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: all 0.2s ease;
+      text-align: left;
+    }
+
+    .mode-btn:hover {
+      border-color: #334155;
+      color: var(--text-main);
+    }
+
+    .mode-btn.active-router {
+      background: linear-gradient(135deg, rgba(14, 165, 233, 0.16), rgba(99, 102, 241, 0.1));
+      border-color: var(--accent-sky);
+      color: #fff;
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.2);
+    }
+
+    .mode-btn.active-mobile {
+      background: linear-gradient(135deg, rgba(52, 211, 153, 0.16), rgba(16, 185, 129, 0.08));
+      border-color: var(--accent-emerald);
+      color: #fff;
+      box-shadow: 0 0 0 1px rgba(52, 211, 153, 0.2);
+    }
+
+    .mode-btn-title {
+      font-size: 14px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .mode-btn-desc {
+      font-size: 11px;
+      color: var(--text-dim);
+    }
+
+    .active-router .mode-btn-desc { color: #bae6fd; }
+    .active-mobile .mode-btn-desc { color: #a7f3d0; }
+
+    .mode-hint {
+      font-size: 12px;
+      color: var(--text-muted);
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 9px 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    /* 按钮样式 */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 7px 13px;
+      border-radius: var(--radius-sm);
+      font-size: 12px;
+      font-weight: 500;
+      border: 1px solid var(--border);
+      background: #1e293b;
+      color: var(--text-main);
+      cursor: pointer;
+      transition: all 0.15s ease;
+      white-space: nowrap;
+    }
+
+    .btn:hover { background: #273549; border-color: #475569; }
+    .btn:active { transform: translateY(1px); }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #0ea5e9, #2563eb);
+      border-color: rgba(56, 189, 248, 0.4);
+      color: #fff;
+      font-weight: 600;
+    }
+    .btn-primary:hover { background: linear-gradient(135deg, #38bdf8, #3b82f6); }
+
+    .btn-emerald {
+      background: linear-gradient(135deg, #10b981, #059669);
+      border-color: rgba(52, 211, 153, 0.4);
+      color: #fff;
+      font-weight: 600;
+    }
+    .btn-emerald:hover { background: linear-gradient(135deg, #34d399, #10b981); }
+
+    .btn-danger {
+      background: var(--accent-rose-bg);
+      border-color: rgba(251, 113, 133, 0.3);
+      color: var(--accent-rose);
+    }
+    .btn-danger:hover { background: rgba(251, 113, 133, 0.24); }
+
+    .btn-sm {
+      padding: 4px 9px;
+      font-size: 11px;
+    }
+
+    .btn-block {
+      width: 100%;
+      padding: 10px 14px;
+      font-size: 13px;
+    }
+
+    /* 表单控件 */
+    .form-grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .form-grid-3 {
+      display: grid;
+      grid-template-columns: 1.4fr 0.8fr 0.8fr;
+      gap: 10px;
+    }
+    @media (max-width: 600px) {
+      .form-grid-2, .form-grid-3 { grid-template-columns: 1fr; }
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      margin-bottom: 10px;
+    }
+
+    .field label {
+      font-size: 12px;
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+
+    .field input[type="text"],
+    .field input[type="url"],
+    .field input[type="number"],
+    .field select,
+    .field textarea {
+      width: 100%;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 8px 11px;
+      font-size: 13px;
+      color: var(--text-main);
+      outline: none;
+      transition: border-color 0.15s ease;
+    }
+
+    .field textarea {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      resize: vertical;
+      line-height: 1.5;
+    }
+
+    .field input:focus,
+    .field select:focus,
+    .field textarea:focus {
+      border-color: var(--border-focus);
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.15);
+    }
+
+    .mono { font-family: var(--font-mono); }
+
+    /* Tabs */
+    .tabs {
+      display: flex;
+      gap: 8px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+      margin-bottom: 14px;
+    }
+
+    .tab-btn {
+      flex: 1;
+      padding: 8px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      background: var(--bg-input);
+      color: var(--text-muted);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .tab-btn.active-sky {
+      background: var(--accent-sky-bg);
+      color: var(--accent-sky);
+      border-color: rgba(56, 189, 248, 0.35);
+    }
+
+    .tab-btn.active-green {
+      background: var(--accent-emerald-bg);
+      color: var(--accent-emerald);
+      border-color: rgba(52, 211, 153, 0.35);
+    }
+
+    /* 勾选组容器 */
+    .checkbox-box {
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+      margin-bottom: 12px;
+    }
+
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--text-main);
+      cursor: pointer;
+      margin-bottom: 6px;
+    }
+
+    .checkbox-row input {
+      accent-color: var(--accent-sky);
+      width: 15px;
+      height: 15px;
+    }
+
+    .group-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      max-height: 112px;
+      overflow-y: auto;
+      padding-top: 4px;
+    }
+
+    .chip-check {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 8px;
+      border-radius: 6px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      font-size: 11px;
+      color: var(--text-muted);
+      cursor: pointer;
+    }
+
+    .chip-check input {
+      accent-color: var(--accent-sky);
+    }
+
+    /* 列表项 */
+    .managed-section-title {
+      font-size: 12px;
+      font-weight: 600;
+      margin: 8px 0 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .item-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .item-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+    }
+
+    .item-info {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .item-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .item-sub {
+      font-size: 11px;
+      color: var(--text-dim);
+      font-family: var(--font-mono);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .tag {
+      font-size: 10px;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-weight: 600;
+      font-family: var(--font-mono);
+    }
+    .tag-sky { background: var(--accent-sky-bg); color: var(--accent-sky); }
+    .tag-green { background: var(--accent-emerald-bg); color: var(--accent-emerald); }
+    .tag-amber { background: var(--accent-amber-bg); color: var(--accent-amber); }
+
+    .empty-tip {
+      font-size: 12px;
+      color: var(--text-dim);
+      text-align: center;
+      padding: 14px;
+      border: 1px dashed var(--border);
+      border-radius: var(--radius-sm);
+    }
+
+    /* 右侧预览与校验栏 */
+    .validation-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 12px;
+      border-radius: var(--radius-sm);
+      font-size: 12px;
+      border: 1px solid var(--border);
+      background: var(--bg-input);
+    }
+
+    .validation-bar.ok {
+      border-color: rgba(52, 211, 153, 0.35);
+      background: var(--accent-emerald-bg);
+      color: #a7f3d0;
+    }
+    .validation-bar.warn {
+      border-color: rgba(251, 191, 36, 0.35);
+      background: var(--accent-amber-bg);
+      color: #fde68a;
+    }
+    .validation-bar.err {
+      border-color: rgba(251, 113, 133, 0.4);
+      background: var(--accent-rose-bg);
+      color: #fecdd3;
+    }
+
+    .editor-wrap {
+      flex: 1;
+      min-height: 0;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: #060a12;
+      overflow: hidden;
+      display: flex;
+    }
+
+    #yamlEditor {
+      width: 100%;
+      height: 100%;
+      padding: 14px 16px;
+      background: transparent;
+      border: none;
+      outline: none;
+      resize: none;
+      color: #e2e8f0;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 1.58;
+      tab-size: 2;
+      white-space: pre;
+      overflow: auto;
+    }
+
+    .editor-footer {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11px;
+      color: var(--text-dim);
+    }
+
+    /* 节点预览表 */
+    .preview-table-wrap {
+      margin-bottom: 12px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: var(--bg-input);
+      overflow-x: auto;
+      padding: 8px 10px;
+    }
+    .preview-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 11px;
+      font-family: var(--font-mono);
+    }
+    .preview-table th {
+      text-align: left;
+      color: var(--text-muted);
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--border);
+    }
+    .preview-table td {
+      padding: 6px 6px 4px 0;
+      color: var(--text-main);
+      border-bottom: 1px solid rgba(30, 41, 59, 0.5);
+    }
+
+    /* Toast */
+    #toastBox {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      z-index: 100;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+    }
+    .toast {
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 500;
+      border: 1px solid var(--border);
+      background: #0f172a;
+      color: #fff;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.4);
+      animation: slideIn 0.2s ease-out;
+    }
+    .toast.success { border-color: rgba(52, 211, 153, 0.45); color: #a7f3d0; background: #06281e; }
+    .toast.error { border-color: rgba(251, 113, 133, 0.45); color: #fecdd3; background: #2c0b13; }
+    .toast.info { border-color: rgba(56, 189, 248, 0.45); color: #bae6fd; background: #082032; }
+
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+
+  <!-- 顶部栏 -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-icon">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2L2 7l10 5 10-5-10-5z"/>
+            <path d="M2 17l10 5 10-5"/>
+            <path d="M2 12l10 5 10-5"/>
+          </svg>
+        </div>
+        <div>
+          <h1>Mihomo / OpenClash 离线配置工作台（双端版）</h1>
+          <p>软路由 OpenClash &amp; 手机端 Surfing/ClashMeta 双模板 · 锚点保护 · 节点注入</p>
+        </div>
+      </div>
+
+      <div class="status-pills">
+        <span class="pill pill-offline">
+          <span class="dot dot-green"></span>
+          离线本地运行 · 零网络请求
+        </span>
+        <span id="topModePill" class="pill">当前：🖥️ 软路由模式</span>
+      </div>
+    </div>
+  </header>
+
+  <div id="toastBox"></div>
+
+  <!-- 主工作台 -->
+  <main class="workspace">
+
+    <!-- 左侧操作区 -->
+    <section class="left-pane">
+
+      <!-- 卡片 1：模式切换与模板操作 -->
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">
+            <span class="step-badge">1</span>
+            选择配置用途与源文件
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <input id="fileInput" type="file" accept=".yaml,.yml,.txt" class="hidden" />
+            <button id="importYamlBtn" type="button" class="btn btn-sm">📂 导入本地 YAML</button>
+            <button id="resetTemplateBtn" type="button" class="btn btn-sm btn-danger">↺ 重置为内置空模板</button>
+          </div>
+        </div>
+
+        <div class="mode-switcher">
+          <button id="modeRouterBtn" type="button" class="mode-btn active-router">
+            <span class="mode-btn-title">🖥️ 软路由 (OpenClash)</span>
+            <span class="mode-btn-desc">Custom_OpenClash_Rules 标准最小化配置</span>
+          </button>
+          <button id="modeMobileBtn" type="button" class="mode-btn">
+            <span class="mode-btn-title">📱 手机端 (Surfing / Meta)</span>
+            <span class="mode-btn-desc">保留 &amp;p / &amp;A / &amp;All 锚点与模块更新标记</span>
+          </button>
+        </div>
+
+        <div id="modeHintBox" class="mode-hint">
+          <span id="modeHintText">当前使用内置《软路由源文件.yaml》，保留完整 filter 正则、策略组、规则与 rule-providers。</span>
+          <span id="currentFileLabel" class="mono" style="color:var(--accent-sky); font-size:11px;">内置：软路由源文件.yaml</span>
+        </div>
+      </div>
+
+      <!-- 卡片 2：添加订阅 / 添加静态节点 -->
+      <div class="card">
+        <div class="tabs">
+          <button id="tabSubBtn" type="button" class="tab-btn active-sky">🔗 添加 HTTP 订阅 (proxy-providers)</button>
+          <button id="tabNodeBtn" type="button" class="tab-btn">⚡ 添加原始节点 (VLESS / SOCKS5 / HTTP)</button>
+        </div>
+
+        <!-- Tab 1: 添加 HTTP 订阅 -->
+        <div id="tabSubPanel">
+          <div class="form-grid-2">
+            <div class="field">
+              <label>订阅名称 *</label>
+              <input id="subName" type="text" placeholder="例如：香港、美国2026" />
+            </div>
+            <div class="field">
+              <label>节点前缀 (additional-prefix)</label>
+              <input id="subPrefix" type="text" placeholder="例如：[香港] " />
+            </div>
+          </div>
+
+          <div class="field">
+            <label>订阅 URL (HTTP / HTTPS) *</label>
+            <input id="subUrl" type="url" class="mono" placeholder="http://example.com/sub/clmi.yaml" />
+          </div>
+
+          <div class="form-grid-3">
+            <div class="field">
+              <label>缓存路径 (path)</label>
+              <input id="subPath" type="text" class="mono" placeholder="自动生成..." />
+            </div>
+            <div class="field">
+              <label>更新间隔 (秒)</label>
+              <input id="subInterval" type="number" value="3600" min="60" />
+            </div>
+            <div class="field">
+              <label>健康检查 (秒)</label>
+              <input id="subHealth" type="number" value="300" min="30" />
+            </div>
+          </div>
+
+          <!-- 软路由模式：替换 provider1 + 勾选策略组 -->
+          <div id="routerSubOptions" class="checkbox-box">
+            <label class="checkbox-row">
+              <input id="replaceProvider1Cb" type="checkbox" checked />
+              若存在默认占位符 <code class="mono" style="color:var(--accent-sky)">provider1</code>，直接替换掉它
+            </label>
+            <label class="checkbox-row" style="margin-bottom:4px;">
+              <input id="routerSubAllUseCb" type="checkbox" checked />
+              自动追加到所有勾选的含 <code class="mono" style="color:var(--accent-sky)">use:</code> 策略组
+            </label>
+            <div id="routerUseGroupsChips" class="group-chips"></div>
+          </div>
+
+          <!-- 手机端模式说明 -->
+          <div id="mobileSubOptions" class="checkbox-box hidden">
+            <div style="font-size:12px; color:var(--accent-emerald);">
+              ✅ 新增订阅将自动使用 <code class="mono">&lt;&lt;: *p</code> 与 <code class="mono">&lt;&lt;: *proxy_fp</code> 锚点写入 <code class="mono">proxy-providers:</code>，并同步加入顶部的 <code class="mono">A: &amp;A</code> 和 <code class="mono">All: &amp;All</code> 列表中，不破坏模块更新标记。
+            </div>
+          </div>
+
+          <button id="addSubBtn" type="button" class="btn btn-primary btn-block">➕ 添加订阅到 YAML 配置</button>
+        </div>
+
+        <!-- Tab 2: 添加原始节点 -->
+        <div id="tabNodePanel" class="hidden">
+          <div class="field">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <label>粘贴原始节点链接（支持多行：vless://、socks5://、http://）</label>
+              <button id="previewNodeBtn" type="button" class="btn btn-sm">🔍 解析预览</button>
+            </div>
+            <textarea id="nodeLinksInput" rows="4" placeholder="vless://uuid@server:port?encryption=none&amp;flow=xtls-rprx-vision&amp;security=reality&amp;sni=apple.com&amp;fp=chrome&amp;pbk=...&amp;sid=...#节点名"></textarea>
+          </div>
+
+          <div id="nodePreviewWrap" class="preview-table-wrap hidden">
+            <table class="preview-table">
+              <thead>
+                <tr>
+                  <th>节点名称</th>
+                  <th>协议</th>
+                  <th>地址:端口</th>
+                  <th>特性</th>
+                </tr>
+              </thead>
+              <tbody id="nodePreviewTbody"></tbody>
+            </table>
+          </div>
+
+          <div class="form-grid-2">
+            <div class="field">
+              <label>分组名称（可选，如：中转美国）</label>
+              <input id="nodeGroupName" type="text" placeholder="留空则直接添加节点" />
+            </div>
+            <div class="field" style="justify-content:flex-end;">
+              <label class="checkbox-row" style="margin-bottom:6px;">
+                <input id="nodeCreateGroupCb" type="checkbox" checked />
+                自动创建该 <code class="mono">select</code> 策略组
+              </label>
+            </div>
+          </div>
+
+          <div class="checkbox-box">
+            <div id="nodeInjectTitle" style="font-size:12px; color:var(--text-muted); margin-bottom:6px;">同时注入到以下策略组：</div>
+            <div id="nodeTargetGroupsChips" class="group-chips"></div>
+          </div>
+
+          <button id="addNodeBtn" type="button" class="btn btn-emerald btn-block">⚡ 解析并注入节点到 YAML</button>
+        </div>
+      </div>
+
+      <!-- 卡片 3：当前配置中的订阅与节点管理 -->
+      <div class="card">
+        <div class="card-header" style="margin-bottom:6px;">
+          <div class="card-title">
+            <span class="step-badge">2</span>
+            当前配置订阅与节点管理
+          </div>
+          <span style="font-size:11px; color:var(--text-dim);">实时解析右侧 YAML · 支持一键删除</span>
+        </div>
+
+        <div class="managed-section-title">
+          <span style="color:var(--accent-sky);">HTTP 订阅 (proxy-providers)</span>
+          <span id="providerCountBadge" class="tag tag-sky">0</span>
+        </div>
+        <div id="currentProvidersList" class="item-list"></div>
+
+        <div class="managed-section-title" style="margin-top:14px;">
+          <span style="color:var(--accent-emerald);">静态节点 (proxies)</span>
+          <span id="proxyCountBadge" class="tag tag-green">0</span>
+        </div>
+        <div id="currentProxiesList" class="item-list"></div>
+      </div>
+    </section>
+
+    <!-- 右侧实时 YAML 预览与导出 -->
+    <section class="right-pane">
+      <div class="card card-full">
+        <div class="card-header" style="margin-bottom:0;">
+          <div class="card-title">
+            <span class="step-badge" style="background:var(--accent-indigo-bg); color:var(--accent-indigo); border-color:rgba(129,140,248,0.35);">3</span>
+            实时 YAML 预览与导出
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button id="copyYamlBtn" type="button" class="btn btn-sm">📋 复制 YAML</button>
+            <button id="downloadYamlBtn" type="button" class="btn btn-sm btn-primary">💾 导出下载 YAML</button>
+          </div>
+        </div>
+
+        <!-- 内置轻量级校验状态栏 -->
+        <div id="validationBar" class="validation-bar ok">
+          <div style="display:flex; align-items:center; gap:8px; min-width:0;">
+            <span id="valDot" class="dot dot-green"></span>
+            <span id="valMsg" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">语法校验通过</span>
+          </div>
+          <span id="statsLabel" class="mono" style="font-size:11px; flex-shrink:0;">0 行 · 0 字符</span>
+        </div>
+
+        <!-- 等宽代码编辑框 -->
+        <div class="editor-wrap">
+          <textarea id="yamlEditor" spellcheck="false" placeholder="在此实时预览或手动微调 YAML..."></textarea>
+        </div>
+
+        <div class="editor-footer">
+          <span id="footerModeProtect">保留所有原始注释、filter 正则、rules 与 rule-providers</span>
+          <span>内置校验器检测：Tab 缩进 / 奇数空格 / 缺失冒号 / 未闭合引号 / 重复顶级键</span>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    // ==================== 内置完整双端模板 ====================
+    const TEMPLATES = {
+      router: `# Custom_OpenClash_Rules
+# OpenClash 专用最小 YAML 配置文件（标准版）
+# 项目地址：https://github.com/Aethersailor/Custom_OpenClash_Rules
+# 本文件仅定义节点来源、静态节点、策略组、规则提供者与分流规则。
+# 端口、运行模式、DNS、IPv6、TUN、嗅探、GeoData、日志及控制器等参数全部由 OpenClash LuCI 管理。
+# 建议先按照项目 Wiki 完成 OpenClash 设置，再加载本配置。
+
+# ==================== 代理提供者 Proxy Providers ====================
+# provider1 用于加载机场订阅；多订阅用户可复制并依次命名为 provider2、provider3……
+# 新增 Provider 后，还需将其加入相关策略组的 use 列表。
+proxy-providers:
+  provider1:
+    type: http
+    url: "url"  # 填入订阅链接
+    interval: 3600  # 订阅更新间隔，单位：秒
+    path: ./proxy_provider/provider1.yaml
+    proxy: DIRECT  # 下载订阅时使用的策略
+    # 在 Provider 层统一排除公告、流量、到期等非节点条目，避免各策略组重复配置
+    filter: "^(?!.*(DIRECT|直接连接|群|邀请|返利|循环|官网|客服|网站|网址|获取|订阅|流量|到期|机场|下次|版本|官址|备用|过期|已用|联系|邮箱|工单|贩卖|通知|倒卖|防止|国内|地址|频道|无法|说明|使用|提示|特别|访问|支持|教程|关注|更新|作者|加入|USE|USED|TOTAL|EXPIRE|EMAIL|Panel|Channel|Author|Traffic|GB|Expire)).*$"
+    header:  # 可选：自定义 HTTP 请求头
+    health-check:
+      enable: true
+      url: https://www.gstatic.com/generate_204
+      interval: 300
+    override:
+      udp: true
+      # 不建议默认跳过 TLS 证书校验；仅在明确需要兼容特定节点时启用
+      # skip-cert-verify: true
+      # additional-prefix: "[provider1]"
+      # additional-suffix: "test"
+
+# ==================== 代理策略组 Proxy Groups ====================
+# 策略组候选项和节点注入逻辑与当前 Custom_Clash.ini 保持一致。
+proxy-groups:
+  # --- 核心与业务策略组 ---
+  - name: "🚀 手动选择"
+    type: select
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    proxies:
+      - "♻️ 自动选择"
+      - "🇭🇰 香港节点"
+      - "🇺🇸 美国节点"
+      - "🇯🇵 日本节点"
+      - "🇸🇬 新加坡节点"
+      - "🇼🇸 台湾节点"
+      - "🇰🇷 韩国节点"
+    use:
+      - provider1
+
+  - name: "♻️ 自动选择"
+    type: url-test
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    tolerance: 50
+    use:
+      - provider1
+
+  - name: "💬 即时通讯"
+    type: select
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    proxies:
+      - "🚀 手动选择"
+      - "♻️ 自动选择"
+      - "🇭🇰 香港节点"
+      - "🇺🇸 美国节点"
+      - "🇯🇵 日本节点"
+      - "🇸🇬 新加坡节点"
+      - "🇼🇸 台湾节点"
+      - "🇰🇷 韩国节点"
+      - "🎯 全球直连"
+
+  - name: "🌐 社交媒体"
+    type: select
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    proxies:
+      - "🚀 手动选择"
+      - "♻️ 自动选择"
+      - "🇭🇰 香港节点"
+      - "🇺🇸 美国节点"
+      - "🇯🇵 日本节点"
+      - "🇸🇬 新加坡节点"
+      - "🇼🇸 台湾节点"
+      - "🇰🇷 韩国节点"
+      - "🎯 全球直连"
+    use:
+      - provider1
+
+  - name: "🚀 GitHub"
+    type: select
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    proxies:
+      - "🚀 手动选择"
+      - "♻️ 自动选择"
+      - "🇭🇰 香港节点"
+      - "🇺🇸 美国节点"
+      - "🇯🇵 日本节点"
+      - "🇸🇬 新加坡节点"
+      - "🇼🇸 台湾节点"
+      - "🇰🇷 韩国节点"
+      - "🎯 全球直连"
+
+  - name: "🤖 ChatGPT"
+    type: select
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    proxies:
+      - "🚀 手动选择"
+      - "♻️ 自动选择"
+      - "🇸🇬 新加坡节点"
+      - "🇭🇰 香港节点"
+      - "🇺🇸 美国节点"
+      - "🇯🇵 日本节点"
+      - "🇼🇸 台湾节点"
+      - "🇰🇷 韩国节点"
+    use:
+      - provider1
+
+  - name: "🤖 AI服务"
+    type: select
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    proxies:
+      - "🚀 手动选择"
+      - "♻️ 自动选择"
+      - "🇸🇬 新加坡节点"
+      - "🇭🇰 香港节点"
+      - "🇺🇸 美国节点"
+      - "🇯🇵 日本节点"
+      - "🇼🇸 台湾节点"
+      - "🇰🇷 韩国节点"
+    use:
+      - provider1
+
+  - name: "🎶 TikTok"
+    type: select
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    proxies:
+      - "🚀 手动选择"
+      - "♻️ 自动选择"
+      - "🇭🇰 香港节点"
+      - "🇺🇸 美国节点"
+      - "🇯🇵 日本节点"
+      - "🇸🇬 新加坡节点"
+      - "🇼🇸 台湾节点"
+      - "🇰🇷 韩国节点"
+    use:
+      - provider1
+
+  - name: "📹 YouTube"
+    type: select
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    proxies:
+      - "🚀 手动选择"
+      - "♻️ 自动选择"
+      - "🇸🇬 新加坡节点"
+      - "🇭🇰 香港节点"
+      - "🇺🇸 美国节点"
+      - "🇯🇵 日本节点"
+      - "🇼🇸 台湾节点"
+      - "🇰🇷 韩国节点"
+    use:
+      - provider1
+
+  - name: "🎥 Netflix"
+    type: select
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    proxies:
+      - "🚀 手动选择"
+      - "♻️ 自动选择"
+      - "🇸🇬 新加坡节点"
+      - "🇭🇰 香港节点"
+      - "🇺🇸 美国节点"
+      - "🇯🇵 日本节点"
+      - "🇼🇸 台湾节点"
+      - "🇰🇷 韩国节点"
+    use:
+      - provider1
+
+  - name: "🎥 DisneyPlus"
+    type: select
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    proxies:
+      - "🚀 手动选择"
+      - "♻️ 自动选择"
+      - "🇸🇬 新加坡节点"
+      - "🇭🇰 香港节点"
+      - "🇺🇸 美国节点"
+      - "🇯🇵 日本节点"
+      - "🇼🇸 台湾节点"
+      - "🇰🇷 韩国节点"
+    use:
+      - provider1
+
+  - name: "🎥 HBO"
+    type: select
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    proxies:
+      - "🚀 手动选择"
+      - "♻️ 自动选择"
+      - "🇸🇬 新加坡节点"
+      - "🇭🇰 香港节点"
+      - "🇺🇸 美国节点"
+      - "🇯🇵 日本节点"
+      - "🇼🇸 台湾节点"
+      - "🇰🇷 韩国节点"
+    use:
+      - provider1
+
+  - name: "🎥 PrimeVideo"
+    type: select
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    proxies:
+      - "🚀 手动选择"
+      - "♻️ 自动选择"
+      - "🇸🇬 新加坡节点"
+      - "🇭🇰 香港节点"
+      - "🇺🇸 美国节点"
+      - "🇯🇵 日本节点"
+      - "🇼🇸 台湾节点"
+      - "🇰🇷 韩国节点"
+    use:
+      - provider1
+
+  - name: "🎥 AppleTV+"
+    type: select
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    proxies:
+      - "🚀 手动选择"
+      - "♻️ 自动选择"
+      - "🇸🇬 新加坡节点"
+      - "🇭🇰 香港节点"
+      - "🇺🇸 美国节点"
+      - "🇯🇵 日本节点"
+      - "🇼🇸 台湾节点"
+      - "🇰🇷 韩国节点"
+      - "🎯 全球直连"
+    use:
+      - provider1
+
+  - name: "🎥 Emby"
+    type: select
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    proxies:
+      - "🚀 手动选择"
+      - "♻️ 自动选择"
+      - "🎯 全球直连"
+      - "🇭🇰 香港节点"
+      - "🇺🇸 美国节点"
+      - "🇯🇵 日本节点"
+      - "🇸🇬 新加坡节点"
+      - "🇼🇸 台湾节点"
+      - "🇰🇷 韩国节点"
+    use:
+      - provider1
+
+  - name: "🎻 Spotify"
+    type: select
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    proxies:
+      - "🚀 手动选择"
+      - "♻️ 自动选择"
+      - "🎯 全球直连"
+      - "🇭🇰 香港节点"
+      - "🇺🇸 美国节点"
+      - "🇯🇵 日本节点"
+      - "🇸🇬 新加坡节点"
+      - "🇼🇸 台湾节点"
+      - "🇰🇷 韩国节点"
+    use:
+      - provider1
+
+  - name: "📺 Bahamut"
+    type: select
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    proxies:
+      - "🇼🇸 台湾节点"
+      - "🇭🇰 香港节点"
+      - "🚀 手动选择"
+      - "🎯 全球直连"
+    use:
+      - provider1
+
+  - name: "🌎 国外媒体"
+    type: select
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    proxies:
+      - "🚀 手动选择"
+      - "♻️ 自动选择"
+      - "🇭🇰 香港节点"
+      - "🇺🇸 美国节点"
+      - "🇯🇵 日本节点"
+      - "🇸🇬 新加坡节点"
+      - "🇼🇸 台湾节点"
+      - "🇰🇷 韩国节点"
+    use:
+      - provider1
+
+  - name: "🛒 国外电商"
+    type: select
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    proxies:
+      - "🚀 手动选择"
+      - "♻️ 自动选择"
+      - "🎯 全球直连"
+      - "🇭🇰 香港节点"
+      - "🇺🇸 美国节点"
+      - "🇯🇵 日本节点"
+      - "🇸🇬 新加坡节点"
+      - "🇼🇸 台湾节点"
+      - "🇰🇷 韩国节点"
+    use:
+      - provider1
+
+  - name: "📢 谷歌FCM"
+    type: select
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    proxies:
+      - "🚀 手动选择"
+      - "♻️ 自动选择"
+      - "🎯 全球直连"
+      - "🇭🇰 香港节点"
+      - "🇺🇸 美国节点"
+      - "🇯🇵 日本节点"
+      - "🇸🇬 新加坡节点"
+      - "🇼🇸 台湾节点"
+      - "🇰🇷 韩国节点"
+
+  - name: "🇬 谷歌服务"
+    type: select
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    proxies:
+      - "🚀 手动选择"
+      - "♻️ 自动选择"
+      - "🇭🇰 香港节点"
+      - "🇺🇸 美国节点"
+      - "🇯🇵 日本节点"
+      - "🇸🇬 新加坡节点"
+      - "🇼🇸 台湾节点"
+      - "🇰🇷 韩国节点"
+    use:
+      - provider1
+
+  - name: "🍎 苹果服务"
+    type: select
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    proxies:
+      - "🎯 全球直连"
+      - "🚀 手动选择"
+      - "♻️ 自动选择"
+      - "🇭🇰 香港节点"
+      - "🇺🇸 美国节点"
+      - "🇯🇵 日本节点"
+      - "🇸🇬 新加坡节点"
+      - "🇼🇸 台湾节点"
+      - "🇰🇷 韩国节点"
+    use:
+      - provider1
+
+  - name: "Ⓜ️ 微软服务"
+    type: select
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    proxies:
+      - "🎯 全球直连"
+      - "🚀 手动选择"
+      - "♻️ 自动选择"
+      - "🇭🇰 香港节点"
+      - "🇺🇸 美国节点"
+      - "🇯🇵 日本节点"
+      - "🇸🇬 新加坡节点"
+      - "🇼🇸 台湾节点"
+      - "🇰🇷 韩国节点"
+    use:
+      - provider1
+
+  - name: "🎮 游戏平台"
+    type: select
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    proxies:
+      - "🎯 全球直连"
+      - "🚀 手动选择"
+      - "♻️ 自动选择"
+      - "🇭🇰 香港节点"
+      - "🇺🇸 美国节点"
+      - "🇯🇵 日本节点"
+      - "🇸🇬 新加坡节点"
+      - "🇼🇸 台湾节点"
+      - "🇰🇷 韩国节点"
+    use:
+      - provider1
+
+  - name: "🎮 Steam"
+    type: select
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    proxies:
+      - "🎯 全球直连"
+      - "🚀 手动选择"
+      - "♻️ 自动选择"
+      - "🇭🇰 香港节点"
+      - "🇺🇸 美国节点"
+      - "🇯🇵 日本节点"
+      - "🇸🇬 新加坡节点"
+      - "🇼🇸 台湾节点"
+      - "🇰🇷 韩国节点"
+    use:
+      - provider1
+
+  - name: "🚀 测速工具"
+    type: select
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    proxies:
+      - "🎯 全球直连"
+      - "🚀 手动选择"
+      - "♻️ 自动选择"
+      - "🇭🇰 香港节点"
+      - "🇺🇸 美国节点"
+      - "🇯🇵 日本节点"
+      - "🇸🇬 新加坡节点"
+      - "🇼🇸 台湾节点"
+      - "🇰🇷 韩国节点"
+    use:
+      - provider1
+
+  - name: "🐟 漏网之鱼"
+    type: select
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    proxies:
+      - "🚀 手动选择"
+      - "♻️ 自动选择"
+      - "🎯 全球直连"
+      - "🇭🇰 香港节点"
+      - "🇺🇸 美国节点"
+      - "🇯🇵 日本节点"
+      - "🇸🇬 新加坡节点"
+      - "🇼🇸 台湾节点"
+      - "🇰🇷 韩国节点"
+    use:
+      - provider1
+
+  - name: "🔀 非标端口"
+    type: select
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    proxies:
+      - "🐟 漏网之鱼"
+      - "🎯 全球直连"
+
+  # --- 地区测速策略组 ---
+  - name: "🇭🇰 香港节点"
+    type: url-test
+    url: https://www.gstatic.com/generate_204
+    filter: '(?i)(🇭🇰|港|\\bHK(?:[-_ ]?\\d+(?:[-_ ]?[A-Za-z]{2,})?)?\\b|hk|Hong Kong|HongKong|hongkong|HONG KONG|HONGKONG|深港|HKG|九龙|Kowloon|新界|沙田|荃湾|葵涌)'
+    use:
+      - provider1
+    interval: 300
+    tolerance: 50
+
+  - name: "🇺🇸 美国节点"
+    type: url-test
+    url: https://www.gstatic.com/generate_204
+    filter: '(?i)(🇺🇸|美|波特兰|达拉斯|俄勒冈|凤凰城|费利蒙|硅谷|拉斯维加斯|洛杉矶|圣何塞|圣克拉拉|西雅图|芝加哥|纽约|纽纽|亚特兰大|迈阿密|华盛顿|\\bUS(?:[-_ ]?\\d+(?:[-_ ]?[A-Za-z]{2,})?)?\\b|United States|UnitedStates|UNITED STATES|USA|America|AMERICA|JFK|EWR|IAD|ATL|ORD|MIA|NYC|LAX|SFO|SEA|DFW|SJC)'
+    use:
+      - provider1
+    interval: 300
+    tolerance: 50
+
+  - name: "🇯🇵 日本节点"
+    type: url-test
+    url: https://www.gstatic.com/generate_204
+    filter: '(?i)(🇯🇵|日本|川日|东京|大阪|泉日|埼玉|沪日|深日|(?<!尼|-)日|\\bJP(?:[-_ ]?\\d+(?:[-_ ]?[A-Za-z]{2,})?)?\\b|Japan|JAPAN|JPN|NRT|HND|KIX|TYO|OSA|关西|Kansai|KANSAI)'
+    use:
+      - provider1
+    interval: 300
+    tolerance: 50
+
+  - name: "🇸🇬 新加坡节点"
+    type: url-test
+    url: https://www.gstatic.com/generate_204
+    filter: '(?i)(🇸🇬|新加坡|坡|狮城|\\bSG(?:[-_ ]?\\d+(?:[-_ ]?[A-Za-z]{2,})?)?\\b|Singapore|SINGAPORE|SIN)'
+    use:
+      - provider1
+    interval: 300
+    tolerance: 50
+
+  - name: "🇼🇸 台湾节点"
+    type: url-test
+    url: https://www.gstatic.com/generate_204
+    filter: '(?i)(🇹🇼|🇼🇸|台|新北|彰化|\\bTW(?:[-_ ]?\\d+(?:[-_ ]?[A-Za-z]{2,})?)?\\b|Taiwan|TAIWAN|TWN|TPE|ROC)'
+    use:
+      - provider1
+    interval: 300
+    tolerance: 50
+
+  - name: "🇰🇷 韩国节点"
+    type: url-test
+    url: https://www.gstatic.com/generate_204
+    filter: '(?i)(🇰🇷|\\bKR(?:[-_ ]?\\d+(?:[-_ ]?[A-Za-z]{2,})?)?\\b|Korea|KOREA|KOR|首尔|韩|韓|春川|Chuncheon|ICN)'
+    use:
+      - provider1
+    interval: 300
+    tolerance: 50
+
+  - name: "🎯 全球直连"
+    type: select
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    proxies:
+      - DIRECT
+
+# ==================== 分流规则 Rules ====================
+# 规则自上而下匹配，命中首条规则后停止。
+# no-resolve 用于 IP 类规则，避免为规则匹配额外触发 DNS 解析。
+rules:
+  - "GEOSITE,private,🎯 全球直连"
+  - "GEOIP,private,🎯 全球直连,no-resolve"
+  - "RULE-SET,Custom_Direct_Domain,🎯 全球直连"
+  - "RULE-SET,Custom_Direct_IP,🎯 全球直连,no-resolve"
+  - "RULE-SET,Custom_Direct_Port,🎯 全球直连"
+  - "RULE-SET,Custom_Proxy_Domain,🚀 手动选择"
+  - "RULE-SET,Custom_Proxy_IP,🚀 手动选择,no-resolve"
+  - "GEOSITE,category-games@cn,🎯 全球直连"
+  - "RULE-SET,Steam_CDN_Domain,🎯 全球直连"
+  - "RULE-SET,Steam_CDN_IP,🎯 全球直连,no-resolve"
+  - "GEOSITE,category-game-platforms-download,🎯 全球直连"
+  - "GEOSITE,category-public-tracker,🎯 全球直连"
+  - "GEOSITE,category-communication,💬 即时通讯"
+  - "GEOSITE,category-social-media-!cn,🌐 社交媒体"
+  - "GEOSITE,openai,🤖 ChatGPT"
+  - "GEOSITE,category-ai-!cn,🤖 AI服务"
+  - "GEOSITE,github,🚀 GitHub"
+  - "GEOSITE,category-speedtest,🚀 测速工具"
+  - "GEOSITE,steam,🎮 Steam"
+  - "GEOSITE,youtube,📹 YouTube"
+  - "GEOSITE,apple-tvplus,🎥 AppleTV+"
+  - "GEOSITE,apple,🍎 苹果服务"
+  - "GEOSITE,microsoft,Ⓜ️ 微软服务"
+  - "GEOSITE,googlefcm,📢 谷歌FCM"
+  - "GEOSITE,google,🇬 谷歌服务"
+  - "GEOSITE,tiktok,🎶 TikTok"
+  - "GEOSITE,netflix,🎥 Netflix"
+  - "GEOSITE,disney,🎥 DisneyPlus"
+  - "GEOSITE,hbo,🎥 HBO"
+  - "GEOSITE,primevideo,🎥 PrimeVideo"
+  - "GEOSITE,category-emby,🎥 Emby"
+  - "GEOSITE,spotify,🎻 Spotify"
+  - "GEOSITE,bahamut,📺 Bahamut"
+  - "GEOSITE,category-games,🎮 游戏平台"
+  - "GEOSITE,category-entertainment,🌎 国外媒体"
+  - "GEOSITE,category-ecommerce,🛒 国外电商"
+  - "GEOSITE,gfw,🚀 手动选择"
+  - "GEOIP,telegram,💬 即时通讯,no-resolve"
+  - "GEOIP,twitter,🌐 社交媒体,no-resolve"
+  - "GEOIP,facebook,🌐 社交媒体,no-resolve"
+  - "GEOIP,google,🇬 谷歌服务,no-resolve"
+  - "GEOIP,netflix,🎥 Netflix,no-resolve"
+  - "GEOSITE,cn,🎯 全球直连"
+  - "GEOIP,cn,🎯 全球直连,no-resolve"
+  - "RULE-SET,Nonstandard_Port_Direct,🔀 非标端口"
+  - "MATCH,🐟 漏网之鱼"
+
+# ==================== 规则提供者 Rule Providers ====================
+# Domain/IP 规则优先使用 MRS；包含端口等复合规则时使用 Classical YAML。
+# 更新周期与 Custom_Clash.ini 保持一致：28800 秒（8 小时）。
+rule-providers:
+  Nonstandard_Port_Direct:
+    behavior: classical
+    interval: 28800
+    type: http
+    url: "https://cdn.jsdelivr.net/gh/Aethersailor/Custom_OpenClash_Rules@main/rule/Custom_Port_Direct.yaml"
+    format: yaml
+
+  Custom_Direct_Domain:
+    behavior: domain
+    interval: 1800
+    type: http
+    url: "https://cdn.jsdelivr.net/gh/Aethersailor/Custom_OpenClash_Rules@main/rule/Custom_Direct_Domain.mrs"
+    format: mrs
+
+  Custom_Direct_IP:
+    behavior: ipcidr
+    interval: 28800
+    type: http
+    url: "https://cdn.jsdelivr.net/gh/Aethersailor/Custom_OpenClash_Rules@main/rule/Custom_Direct_IP.mrs"
+    format: mrs
+
+  Custom_Direct_Port:
+    behavior: classical
+    interval: 28800
+    type: http
+    url: "https://cdn.jsdelivr.net/gh/Aethersailor/Custom_OpenClash_Rules@main/rule/Custom_Direct_Classical_Port.yaml"
+    format: yaml
+
+  Custom_Proxy_Domain:
+    behavior: domain
+    interval: 28800
+    type: http
+    url: "https://cdn.jsdelivr.net/gh/Aethersailor/Custom_OpenClash_Rules@main/rule/Custom_Proxy_Domain.mrs"
+    format: mrs
+
+  Custom_Proxy_IP:
+    behavior: ipcidr
+    interval: 28800
+    type: http
+    url: "https://cdn.jsdelivr.net/gh/Aethersailor/Custom_OpenClash_Rules@main/rule/Custom_Proxy_IP.mrs"
+    format: mrs
+
+  Steam_CDN_Domain:
+    behavior: domain
+    interval: 28800
+    type: http
+    url: "https://cdn.jsdelivr.net/gh/Aethersailor/Custom_OpenClash_Rules@main/rule/Steam_CDN_Domain.mrs"
+    format: mrs
+
+  Steam_CDN_IP:
+    behavior: ipcidr
+    interval: 28800
+    type: http
+    url: "https://cdn.jsdelivr.net/gh/Aethersailor/Custom_OpenClash_Rules@main/rule/Steam_CDN_IP.mrs"
+    format: mrs
+`,
+      mobile: `# —————————
+# ==== Tips
+# 1. 修改配置文件保存时，需要重启服务/重载配置以生效.
+# 2. 如使用 SurfingTile 的配置覆写，当前配置文件的某些字段应保持原有的完整性结构，只新增不改旧原则
+# 3. “proxy-groups” 该代理组 “总模式” 位于 SurfingTile 覆写匹配字段，多语言用户可更改 “name” 为 "TotalMode","Total Mode","GlobalMode","Global Mode","Общий режим" 支持大小写。或者使用图标URL “/All.svg” 对该组覆写
+# 基础设置
+mixed-port: 7890
+redir-port: 7891
+tproxy-port: 1536
+ipv6: true
+mode: Rule
+allow-lan: true
+disable-keep-alive: true
+geodata-mode: false
+geo-auto-update: true
+geo-update-interval: 24
+updatetime: &Time 86400
+geox-url:
+  asn: "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/GeoLite2-ASN.mmdb"
+unified-delay: true
+tcp-concurrent: true
+log-level: silent # debug / silent
+find-process-mode: always
+proxy_fp: &proxy_fp
+  client-fingerprint: chrome
+external-controller: 0.0.0.0:9090 #修改端口后，如使用磁贴请重新正确设置API端口
+external-ui-url: "https://github.com/Zephyruso/zashboard/releases/latest/download/dist.zip"
+external-ui: "./webroot/Zash/"
+secret: "" # 面板访问密码，如在公网访问建议设置
+# —————————
+# 健康检查
+p: &p
+  type: http
+  interval: *Time
+  health-check:
+    enable: true
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+  proxy: 订阅更新
+  header: # 如遇订阅加载不出来请切换ua
+      User-Agent:  # 使用注释法由上到下 默认使用第一个
+        - "ClashMetaForAndroid/2.11.2.Meta"
+        - "clash-verge/v2.2.3"
+        - "ClashforWindows/0.19.23"
+        - "clash.meta"
+        - "mihomo"
+# —————————
+# 订阅地址相关（!!! 请勿删除此注释行，模块更新时将根据此行备份/还原您的订阅配置块 !!!）
+A: &A
+  filter: "^(?!.*(套餐|重置|剩余|到期|订阅|群|账户|流量|有效期|时间|官网|失联|余额)).*$"
+  use:
+All: &All
+  type: url-test
+  use:
+proxy-providers:
+# —————————
+# 节点记忆
+profile: # ← 此行位置请勿变动！此为模块更新时备份恢复订阅的【结束标记】 ↑
+  store-selected: true
+  store-fake-ip: true
+# —————————
+# 嗅探模块
+sniffer:
+  enable: true
+  force-dns-mapping: true
+  parse-pure-ip: true
+  override-destination: true
+  sniff:
+    HTTP:
+      ports: [80, 8080-8880]
+    TLS:
+      ports: [443, 5228, 8443]
+    QUIC:
+      ports: [443, 8443]
+  force-domain:
+    - "+.v2ex.com"
+  skip-domain: # 如遇需内部通信的应用请放行该域名
+    - "+.io.mi.com"
+# —————————
+# 网卡模块
+# 如需使用 建议先阅读文档：https://wiki.metacubex.one/config/inbound/tun/
+tun:
+  enable: false
+  device: Meta
+  stack: gvisor
+  dns-hijack:
+    - any:53
+    - tcp://any:53
+  udp-timeout: 300
+  auto-route: true
+  auto-redirect: false
+  auto-detect-interface: true
+  # 如使用黑白名单这里需排除
+  # exclude-package 排除 / include-package 包含
+  exclude-package:
+#    - com.samsung.android.messaging # 三星专供 ↓ 范围
+#    - com.samsung.android.app.telephonyui
+#    - com.samsung.android.dialer
+#    - com.samsung.android.incallui
+#    - com.samsung.android.smartcallprovider
+#    - com.samsung.android.intellivoiceservice
+#    - com.android.settings
+#    - com.qti.qcc
+#    - com.sec.epdg
+#    - com.sec.imsservice # 三星专供 ↑ 范围
+    # 非三星用户不必理会，三星用户需自行取消注释 不可使用include-package
+# —————————
+# Host
+hosts: # 如有需求可以使用模块自带的本地挂载，不建议放这里
+  services.googleapis.cn: services.googleapis.com
+# —————————
+# DNS模块
+# 请勿随意变动！
+dns:
+  enable: true
+  ipv6: true
+  listen: 0.0.0.0:1053
+  fake-ip-range: 198.18.0.0/16
+  fake-ip-range6: fdfe:dcba:9876::/64
+  enhanced-mode: fake-ip # redir-host
+  fake-ip-filter:
+    - "RULE-SET:CN_域"
+    - "RULE-SET:Private_域"
+    - "RULE-SET:GoogleFCM_域"
+    - "RULE-SET:自定义规则"
+  proxy-server-nameserver:
+    - https://1.12.12.12:443/dns-query#🌐 本机·本地直连&h3=false
+    - https://120.53.53.53:443/dns-query#🌐 本机·本地直连&h3=false
+    - https://223.5.5.5:443/dns-query#🌐 本机·本地直连&h3=true
+    - https://223.6.6.6:443/dns-query#🌐 本机·本地直连&h3=true
+  nameserver-policy:
+    "RULE-SET:CN_域,Microsoft_域,Apple_域":
+      - https://1.12.12.12:443/dns-query#🌐 本机·本地直连&h3=false
+      - https://120.53.53.53:443/dns-query#🌐 本机·本地直连&h3=false
+      - https://223.5.5.5:443/dns-query#🌐 本机·本地直连&h3=true
+      - https://223.6.6.6:443/dns-query#🌐 本机·本地直连&h3=true
+  nameserver:
+    # Google
+    - https://8.8.8.8:443/dns-query#DNS连接&h3=true
+    - https://8.8.4.4:443/dns-query#DNS连接&h3=true
+    # Cloudflare
+    - https://1.1.1.1:443/dns-query#DNS连接&h3=false
+    - https://1.0.0.1:443/dns-query#DNS连接&h3=false
+  direct-nameserver:
+    - 1.12.12.12
+    - 223.6.6.6
+    - 192.168.1.1
+# —————————
+proxies:
+  - {name: 🌐 本机·本地直连, type: direct, udp: true}
+  - {name: ⛔️ 禁止·拒绝连接, type: reject}
+  - {name: 🌐 DNS_Hijack, type: dns}
+proxy_groups: &proxy_groups
+    type: select
+    proxies:
+      - 总模式
+      - ALL·延迟最低
+      - ALL·负载均衡
+      - ALL·故障转移
+      - ALL·中国台湾
+      - ALL·香港地区
+      - ALL·美国地区
+      - ALL·日本地区
+      - ALL·狮城地区
+      - ALL·其它地区
+      - ⛔️ 禁止·拒绝连接
+      - 🌐 本机·本地直连
+    <<: *A
+# —————————
+proxy-groups:
+  - name: 总模式
+    icon: "https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/All.svg"
+    type: select
+    proxies:
+      - ALL·延迟最低
+      - ALL·负载均衡
+      - ALL·故障转移
+      - ALL·日本地区
+      - ALL·中国台湾
+      - ALL·香港地区  
+      - ALL·美国地区
+      - ALL·狮城地区
+      - ALL·其它地区
+      - 🌐 本机·本地直连
+  - name: 订阅更新
+    icon: "https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/Update.svg"
+    type: select
+    proxies:
+      - 🌐 本机·本地直连
+      - 总模式
+  - name: 小红书
+    icon: "https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/XiaoHongShu.svg"
+    <<: *proxy_groups
+  - name: 抖音
+    icon: "https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/DouYin.svg"
+    <<: *proxy_groups
+  - name: BiliBili
+    icon: "https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/BiliBili.svg"
+    <<: *proxy_groups
+  - name: Steam
+    icon: "https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/Steam.svg"
+    <<: *proxy_groups
+  - name: Apple
+    icon: "https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/Apple.svg"
+    <<: *proxy_groups
+  - name: Microsoft
+    icon: "https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/Microsoft.svg"
+    <<: *proxy_groups
+  - name: Telegram
+    icon: "https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/Telegram.svg"
+    <<: *proxy_groups
+  - name: Discord
+    icon: "https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/Discord.svg"
+    <<: *proxy_groups
+  - name: Spotify
+    icon: "https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/Spotify.svg"
+    <<: *proxy_groups
+  - name: TikTok
+    icon: "https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/TikTok.svg"
+    <<: *proxy_groups
+  - name: YouTube
+    icon: "https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/YouTube.svg"
+    <<: *proxy_groups
+  - name: Netflix
+    icon: "https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/Netflix.svg"
+    <<: *proxy_groups
+  - name: Google
+    icon: "https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/Google.svg"
+    <<: *proxy_groups
+  - name: GoogleFCM
+    icon: "https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/GoogleFCM.svg"
+    <<: *proxy_groups
+  - name: Facebook
+    icon: "https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/Facebook.svg"
+    <<: *proxy_groups
+  - name: OpenAI
+    icon: "https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/OpenAI.svg"
+    <<: *proxy_groups
+  - name: GitHub
+    icon: "https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/GitHub.svg"
+    <<: *proxy_groups
+  - name: Twitter(X)
+    icon: "https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/Twitter.svg"
+    <<: *proxy_groups
+  - name: DNS连接
+    icon: "https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/DNS.svg"
+    <<: *proxy_groups
+  - name: 漏网之鱼
+    icon: "https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/HBASE-copy.svg"
+    <<: *proxy_groups
+  - name: 广告拦截
+    icon: "https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/No-ads-all.svg"
+    type: select
+    proxies:
+      - PASS
+      - REJECT-DROP 
+      - ⛔️ 禁止·拒绝连接
+      - 🌐 DNS_Hijack
+  - name: WebRTC
+    icon: "https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/WebRTC.svg"
+    type: select
+    proxies:
+      - ⛔️ 禁止·拒绝连接
+      - 🌐 DNS_Hijack
+      - REJECT-DROP
+      - PASS
+  - name: ALL·延迟最低
+    icon: "https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/Return.svg"
+    type: url-test
+    <<: *A
+  - name: ALL·负载均衡
+    icon: "https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/Return.svg"
+    type: load-balance
+    strategy: round-robin
+    <<: *A
+  - name: ALL·故障转移
+    icon: "https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/Return.svg"
+    type: fallback
+    <<: *A
+  - name: ALL·日本地区
+    icon: "https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/JP.svg"
+    filter: "(?i)(日本|川日|东京|大阪|泉日|埼玉|沪日|深日|[^-]日|jp|japan)"
+    <<: *All
+  - name: ALL·中国台湾
+    icon: "https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/CN.svg"
+    filter: "(?i)(台|新北|彰化|tw|taiwan|taipei)"
+    <<: *All
+  - name: ALL·香港地区
+    icon: "https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/HK.svg"
+    filter: "(?i)(港|hk|hong ?kong)"
+    <<: *All
+  - name: ALL·美国地区
+    icon: "https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/US.svg"
+    filter: "(?i)(美|波特兰|达拉斯|俄勒冈|凤凰城|费利蒙|硅谷|拉斯维加斯|洛杉矶|圣何塞|圣克拉拉|西雅图|芝加哥|us|united ?states)"
+    <<: *All
+  - name: ALL·狮城地区
+    icon: "https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/Singapore.svg"
+    filter: "(?i)(新加坡|坡|狮城|sg|singapore)"
+    <<: *All
+  - name: ALL·其它地区
+    icon: "https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/Globe.svg"
+    filter: ".*"
+    exclude-filter: "(?i)(港|hk|hong ?kong|日本|川日|东京|大阪|泉日|埼玉|沪日|深日|[^-]日|jp|japan|美|波特兰|达拉斯|俄勒冈|凤凰城|费利蒙|硅谷|拉斯维加斯|洛杉矶|圣何塞|圣克拉拉|西雅图|芝加哥|us|united ?states|台|新北|彰化|tw|taiwan|taipei|新加坡|坡|狮城|sg|singapore|灾|网易|netease|套餐|重置|剩余|到期|订阅|群|账户|流量|有效期|时间|官网|拒绝|dns|ch|网址|售|防失)"
+    <<: *All
+  - name: 特殊地址
+    icon: "https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/User.svg"
+    type: select
+    url: https://www.baidu.com/favicon.ico
+    interval: *Time
+    proxies:
+      - 🌐 本机·本地直连
+      - ⛔️ 禁止·拒绝连接
+# —————————
+rule-anchor:
+  Local: &Local
+    {type: file, behavior: classical, format: text}
+  Classical: &Classical
+    {type: http, behavior: classical, format: text, interval: *Time}
+  IPCIDR: &IPCIDR
+    {type: http, behavior: ipcidr, format: mrs, interval: *Time}
+  Domain: &Domain
+    {type: http, behavior: domain, format: mrs, interval: *Time}
+# —————————
+# Github Actions 每日自动同步跟随更新
+# 规则提供者: https://github.com/MetaCubeX/meta-rules-dat
+rule-providers:
+  自定义规则: # 主要用于广告/业务误杀自定义放行
+    <<: *Local
+    path: ./etc/自定义规则.list
+  WebRTC_端/域:
+    <<: *Classical
+    path: ./rules/WebRTC.list
+    url: "https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/box_bll/clash/rules/WebRTC.list"
+  CN_IP:
+    <<: *IPCIDR
+    path: ./rules/CN_IP.mrs
+    url: "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo-lite/geoip/cn.mrs"
+  CN_域:
+    <<: *Domain
+    path: ./rules/CN_域.mrs
+    url: "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/cn.mrs"
+  No-ads-all_域:
+    <<: *Domain
+    path: ./rules/No-ads-all.mrs
+    url: "https://cdn.jsdelivr.net/gh/TG-Twilight/AWAvenue-Ads-Rule@main/Filters/AWAvenue-Ads-Rule-Clash.mrs"
+  XiaoHongShu_域:
+    <<: *Domain
+    path: ./rules/XiaoHongShu.mrs
+    url: "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/xiaohongshu.mrs"
+  DouYin_域:
+    <<: *Domain
+    path: ./rules/DouYin.mrs
+    url: "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/douyin.mrs"
+  BiliBili_域:
+    <<: *Domain
+    path: ./rules/BiliBili.mrs
+    url: "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/bilibili.mrs"
+  BiliBili_IP:
+    <<: *IPCIDR
+    path: ./rules/BiliBili_IP.mrs
+    url: "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo-lite/geoip/bilibili.mrs"
+  Steam_域:
+    <<: *Domain
+    path: ./rules/Steam.mrs
+    url: "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/steam.mrs"
+  TikTok_域:
+    <<: *Domain
+    path: ./rules/TikTok.mrs
+    url: "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/tiktok.mrs"
+  Spotify_域:
+    <<: *Domain
+    path: ./rules/Spotify.mrs
+    url: "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/spotify.mrs"
+  Facebook_域:
+    <<: *Domain
+    path: ./rules/Facebook.mrs
+    url: "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/facebook.mrs"
+  Facebook_IP:
+    <<: *IPCIDR
+    path: ./rules/Facebook_IP.mrs
+    url: "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo-lite/geoip/facebook.mrs"
+  Telegram_域:
+    <<: *Domain
+    path: ./rules/Telegram.mrs
+    url: "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/telegram.mrs"
+  Telegram_IP:
+    <<: *IPCIDR
+    path: ./rules/Telegram_IP.mrs
+    url: "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo-lite/geoip/telegram.mrs"
+  YouTube_域:
+    <<: *Domain
+    path: ./rules/YouTube.mrs
+    url: "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/youtube.mrs"
+  Google_域:
+    <<: *Domain
+    path: ./rules/Google.mrs
+    url: "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/google.mrs"
+  Google_IP:
+    <<: *IPCIDR
+    path: ./rules/Google_IP.mrs
+    url: "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo-lite/geoip/google.mrs"
+  GoogleFCM_域:
+    <<: *Domain
+    path: ./rules/GoogleFCM.mrs
+    url: "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/googlefcm.mrs"
+  Microsoft_域:
+    <<: *Domain
+    path: ./rules/Microsoft.mrs
+    url: "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/microsoft.mrs"
+  Apple_域:
+    <<: *Domain
+    path: ./rules/Apple.mrs
+    url: "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/apple.mrs"
+  Apple_IP:
+    <<: *IPCIDR
+    path: ./rules/Apple_IP.mrs
+    url: "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo-lite/geoip/apple.mrs"
+  OpenAI_域:
+    <<: *Domain
+    path: ./rules/OpenAI.mrs
+    url: "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/openai.mrs"
+  Netflix_域:
+    <<: *Domain
+    path: ./rules/Netflix.mrs
+    url: "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/netflix.mrs"
+  Netflix_IP:
+    <<: *IPCIDR
+    path: ./rules/Netflix_IP.mrs
+    url: "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo-lite/geoip/netflix.mrs"
+  Discord_域:
+    <<: *Domain
+    path: ./rules/Discord.mrs
+    url: "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/discord.mrs"
+  GitHub_域:
+    <<: *Domain
+    path: ./rules/GitHub.mrs
+    url: "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/github.mrs"
+  Twitter_域:
+    <<: *Domain
+    path: ./rules/Twitter.mrs
+    url: "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/twitter.mrs"
+  Twitter_IP:
+    <<: *IPCIDR
+    path: ./rules/Twitter_IP.mrs
+    url: "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo-lite/geoip/twitter.mrs"
+  Private_域:
+    <<: *Domain
+    path: ./rules/Private.mrs
+    url: "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/private.mrs"
+  Private_IP:
+    <<: *IPCIDR
+    path: ./rules/Private_IP.mrs
+    url: "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo-lite/geoip/private.mrs"
+# —————————
+rules:
+  - DST-PORT,53,🌐 DNS_Hijack
+  - DST-PORT,853,DNS连接
+  - RULE-SET,自定义规则,特殊地址
+  - RULE-SET,WebRTC_端/域,WebRTC
+  - RULE-SET,GoogleFCM_域,GoogleFCM
+  - RULE-SET,YouTube_域,YouTube
+  - RULE-SET,Google_域,Google
+  - RULE-SET,Google_IP,Google,no-resolve
+  - RULE-SET,No-ads-all_域,广告拦截
+  - PROCESS-NAME,com.ss.android.ugc.aweme,抖音
+  - RULE-SET,DouYin_域,抖音
+  - PROCESS-NAME,com.xingin.xhs,小红书
+  - RULE-SET,XiaoHongShu_域,小红书
+  - PROCESS-NAME,tv.danmaku.bili,BiliBili
+  - RULE-SET,BiliBili_域,BiliBili
+  - RULE-SET,BiliBili_IP,BiliBili,no-resolve
+  - RULE-SET,Steam_域,Steam
+  - RULE-SET,GitHub_域,GitHub
+  - RULE-SET,Discord_域,Discord
+  - RULE-SET,TikTok_域,TikTok
+  - RULE-SET,Twitter_域,Twitter(X)
+  - RULE-SET,Twitter_IP,Twitter(X),no-resolve
+  - RULE-SET,Netflix_域,Netflix
+  - RULE-SET,Netflix_IP,Netflix,no-resolve
+  - RULE-SET,Spotify_域,Spotify
+  - RULE-SET,Facebook_域,Facebook
+  - RULE-SET,Facebook_IP,Facebook,no-resolve
+  - RULE-SET,OpenAI_域,OpenAI
+  - RULE-SET,Apple_域,Apple
+  - RULE-SET,Apple_IP,Apple,no-resolve
+  - RULE-SET,Microsoft_域,Microsoft
+  - RULE-SET,Telegram_域,Telegram
+  - RULE-SET,Telegram_IP,Telegram,no-resolve
+  - RULE-SET,Private_域,🌐 本机·本地直连
+  - RULE-SET,Private_IP,🌐 本机·本地直连,no-resolve
+  - RULE-SET,CN_域,🌐 本机·本地直连
+  - RULE-SET,CN_IP,🌐 本机·本地直连
+  - MATCH,漏网之鱼
+# —————————
+`
+    };
+
+    // ==================== 全局状态 ====================
+    const state = {
+      mode: 'router', // 'router' | 'mobile'
+      yamlByMode: {
+        router: TEMPLATES.router,
+        mobile: TEMPLATES.mobile
+      },
+      fileNameByMode: {
+        router: '内置：软路由源文件.yaml',
+        mobile: '内置：手机版YAML文件.yaml'
+      }
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function showToast(msg, type = 'success') {
+      const box = $('toastBox');
+      const div = document.createElement('div');
+      div.className = `toast ${type}`;
+      div.textContent = msg;
+      box.appendChild(div);
+      setTimeout(() => {
+        div.style.opacity = '0';
+        div.style.transition = 'opacity 0.25s ease';
+        setTimeout(() => div.remove(), 260);
+      }, 2800);
+    }
+
+    function escapeRegExp(str) {
+      return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    }
+
+    function safeSlug(name) {
+      const s = name.trim().toLowerCase()
+        .replace(/[\s/\\:*?"<>|]+/g, '_')
+        .replace(/[^\w\u4e00-\u9fa5_.-]/g, '');
+      return s || 'sub';
+    }
+
+    function getCurrentYaml() {
+      return state.yamlByMode[state.mode];
+    }
+
+    function setCurrentYaml(text) {
+      state.yamlByMode[state.mode] = text;
+      $('yamlEditor').value = text;
+      refreshAll();
+    }
+
+    // ==================== 内置轻量级 YAML 校验器（100% 离线） ====================
+    function validateYamlOffline(text) {
+      const lines = text.split('\n');
+      const charCount = text.length;
+      $('statsLabel').textContent = `${lines.length} 行 · ${charCount.toLocaleString()} 字符`;
+
+      const errors = [];
+      const warnings = [];
+      const topKeys = new Set();
+
+      for (let i = 0; i < lines.length; i++) {
+        const raw = lines[i];
+        const lineNo = i + 1;
+        const trimmed = raw.trim();
+
+        if (!trimmed || trimmed.startsWith('#')) continue;
+
+        // 1. 检测 Tab 字符缩进
+        if (/^\s*\t/.test(raw)) {
+          errors.push(`第 ${lineNo} 行包含非法 Tab 缩进，YAML 必须使用空格`);
+          break;
+        }
+
+        // 2. 检测顶层重复键
+        const indent = raw.match(/^(\s*)/)[1].length;
+        if (indent === 0 && !trimmed.startsWith('-')) {
+          const m = trimmed.match(/^("[^"]+"|'[^']+'|[^:\s#]+)\s*:/);
+          if (m) {
+            const key = m[1].replace(/^["']|["']$/g, '');
+            if (topKeys.has(key)) {
+              warnings.push(`第 ${lineNo} 行存在重复顶级键「${key}」`);
+            } else {
+              topKeys.add(key);
+            }
+          } else {
+            errors.push(`第 ${lineNo} 行顶级配置缺少冒号「:」`);
+            break;
+          }
+        }
+
+        // 3. 检测未闭合双引号（忽略注释部分）
+        let inSingle = false, inDouble = false;
+        for (let c = 0; c < raw.length; c++) {
+          const ch = raw[c];
+          const prev = c > 0 ? raw[c - 1] : '';
+          if (ch === '#' && !inSingle && !inDouble && (c === 0 || raw[c - 1] === ' ')) break;
+          if (ch === "'" && !inDouble && prev !== '\\') inSingle = !inSingle;
+          if (ch === '"' && !inSingle && prev !== '\\') inDouble = !inDouble;
+        }
+        if (inDouble) {
+          errors.push(`第 ${lineNo} 行存在未闭合的双引号 "`);
+          break;
+        }
+        if (inSingle) {
+          warnings.push(`第 ${lineNo} 行可能存在未闭合的单引号 '`);
+        }
+
+        // 4. 奇数缩进提醒（仅针对常见非列表键）
+        if (indent > 0 && indent % 2 !== 0 && !trimmed.startsWith('-')) {
+          warnings.push(`第 ${lineNo} 行缩进为 ${indent} 个空格（建议使用 2 的倍数）`);
+        }
+      }
+
+      const bar = $('validationBar');
+      const dot = $('valDot');
+      const msg = $('valMsg');
+
+      if (errors.length > 0) {
+        bar.className = 'validation-bar err';
+        dot.className = 'dot dot-red';
+        msg.textContent = `语法错误：${errors[0]}`;
+      } else if (warnings.length > 0) {
+        bar.className = 'validation-bar warn';
+        dot.className = 'dot dot-amber';
+        msg.textContent = `校验通过（提示：${warnings[0]}）`;
+      } else {
+        bar.className = 'validation-bar ok';
+        dot.className = 'dot dot-green';
+        msg.textContent = '内置校验通过 · 缩进/冒号/引号/键名正常';
+      }
+    }
+
+    // ==================== 解析当前 YAML 中的订阅与节点 ====================
+    function parseCurrentProviders(yamlText) {
+      const lines = yamlText.split('\n');
+      let inSection = false;
+      const providers = [];
+      let current = null;
+
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        if (/^proxy-providers:\s*$/.test(line)) {
+          inSection = true;
+          continue;
+        }
+        if (inSection && /^\S/.test(line) && !line.trim().startsWith('#')) {
+          break;
+        }
+        if (!inSection) continue;
+
+        const nameMatch = line.match(/^  (".*?"|'.*?'|[^:\s#]+)\s*:\s*$/);
+        if (nameMatch) {
+          if (current) providers.push(current);
+          current = { name: nameMatch[1].replace(/^["']|["']$/g, ''), url: '' };
+        } else if (current) {
+          const urlMatch = line.match(/^\s+url:\s*["']?(.+?)["']?\s*(?:#.*)?$/);
+          if (urlMatch) current.url = urlMatch[1];
+        }
+      }
+      if (current) providers.push(current);
+      return providers;
+    }
+
+    function parseCurrentProxies(yamlText) {
+      const lines = yamlText.split('\n');
+      let inSection = false;
+      const proxies = [];
+      let current = null;
+
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        if (/^proxies:\s*$/.test(line)) {
+          inSection = true;
+          continue;
+        }
+        if (inSection && /^\S/.test(line) && !line.trim().startsWith('#')) {
+          break;
+        }
+        if (!inSection) continue;
+
+        // 单行流式格式: - {name: ..., type: ...}
+        const flowMatch = line.match(/^\s*-\s*\{\s*name:\s*([^,}]+),\s*type:\s*([^,}]+)/);
+        if (flowMatch) {
+          if (current) { proxies.push(current); current = null; }
+          proxies.push({
+            name: flowMatch[1].trim().replace(/^["']|["']$/g, ''),
+            type: flowMatch[2].trim(),
+            server: '内置'
+          });
+          continue;
+        }
+
+        // 块式格式: - name: ...
+        const nameMatch = line.match(/^\s*-\s*name:\s*["']?(.+?)["']?\s*$/);
+        if (nameMatch) {
+          if (current) proxies.push(current);
+          current = { name: nameMatch[1], type: 'node', server: '' };
+        } else if (current) {
+          const tMatch = line.match(/^\s+type:\s*(\S+)/);
+          const sMatch = line.match(/^\s+server:\s*(\S+)/);
+          const pMatch = line.match(/^\s+port:\s*(\d+)/);
+          if (tMatch) current.type = tMatch[1];
+          if (sMatch) current.server = sMatch[1];
+          if (pMatch && current.server) current.server += ':' + pMatch[1];
+        }
+      }
+      if (current) proxies.push(current);
+      return proxies;
+    }
+
+    function parseRouterUseGroups(yamlText) {
+      const lines = yamlText.split('\n');
+      let inGroups = false;
+      let curName = '';
+      const result = [];
+
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        if (/^proxy-groups:\s*$/.test(line)) { inGroups = true; continue; }
+        if (inGroups && /^\S/.test(line) && !line.trim().startsWith('#')) break;
+        if (!inGroups) continue;
+
+        const m = line.match(/^\s*-\s*name:\s*["']?(.+?)["']?\s*$/);
+        if (m) curName = m[1];
+        else if (/^\s+use:\s*$/.test(line) && curName && !result.includes(curName)) {
+          result.push(curName);
+        }
+      }
+      return result;
+    }
+
+    // ==================== 节点链接解析器 ====================
+    function parseNodeLink(rawLine, groupName = '') {
+      const line = rawLine.trim();
+      if (!line) return null;
+      try {
+        if (line.startsWith('vless://')) {
+          const url = new URL(line);
+          const uuid = decodeURIComponent(url.username);
+          const server = url.hostname;
+          const port = parseInt(url.port, 10) || 443;
+          const params = url.searchParams;
+          const rawName = url.hash ? decodeURIComponent(url.hash.slice(1)) : `${server}:${port}`;
+          const finalName = groupName ? `[${groupName}] ${rawName}` : rawName;
+          const security = params.get('security') || '';
+          const type = params.get('type') || 'tcp';
+          const flow = params.get('flow') || '';
+          const sni = params.get('sni') || params.get('peer') || '';
+          const fp = params.get('fp') || '';
+          const pbk = params.get('pbk') || '';
+          const sid = params.get('sid') || '';
+
+          const obj = {
+            name: finalName,
+            type: 'vless',
+            server,
+            port,
+            uuid,
+            network: type,
+            tls: security === 'tls' || security === 'reality',
+            udp: true
+          };
+          if (flow) obj.flow = flow;
+          if (sni) obj.servername = sni;
+          if (fp) obj['client-fingerprint'] = fp;
+          if (security === 'reality' && pbk) {
+            obj['reality-opts'] = { 'public-key': pbk };
+            if (sid) obj['reality-opts']['short-id'] = sid;
+          }
+          return { obj, summary: `${security ? security.toUpperCase() : 'TCP'}${flow ? ' · ' + flow : ''}` };
+        }
+
+        if (line.startsWith('socks5://') || line.startsWith('http://') || line.startsWith('https://')) {
+          const url = new URL(line);
+          const proto = url.protocol.replace(':', '');
+          const rawName = url.hash ? decodeURIComponent(url.hash.slice(1)) : `${proto.toUpperCase()}·${url.hostname}:${url.port}`;
+          const finalName = groupName ? `[${groupName}] ${rawName}` : rawName;
+          const obj = {
+            name: finalName,
+            type: proto === 'https' ? 'http' : proto,
+            server: url.hostname,
+            port: parseInt(url.port, 10) || (proto === 'socks5' ? 1080 : 80)
+          };
+          if (proto === 'socks5') obj.udp = true;
+          if (url.username) obj.username = decodeURIComponent(url.username);
+          if (url.password) obj.password = decodeURIComponent(url.password);
+          return { obj, summary: proto.toUpperCase() };
+        }
+      } catch (e) {
+        return { error: `格式无效: ${line.slice(0, 36)}...` };
+      }
+      return { error: `暂不支持该协议: ${line.slice(0, 28)}...` };
+    }
+
+    function proxyObjToYaml(obj) {
+      const lines = [`  - name: ${JSON.stringify(obj.name)}`];
+      lines.push(`    type: ${obj.type}`);
+      lines.push(`    server: ${obj.server}`);
+      lines.push(`    port: ${obj.port}`);
+      if (obj.uuid) lines.push(`    uuid: ${obj.uuid}`);
+      if (obj.username) lines.push(`    username: ${JSON.stringify(obj.username)}`);
+      if (obj.password) lines.push(`    password: ${JSON.stringify(obj.password)}`);
+      if (obj.network) lines.push(`    network: ${obj.network}`);
+      if (obj.tls !== undefined) lines.push(`    tls: ${obj.tls}`);
+      if (obj.udp !== undefined) lines.push(`    udp: ${obj.udp}`);
+      if (obj.flow) lines.push(`    flow: ${obj.flow}`);
+      if (obj.servername) lines.push(`    servername: ${obj.servername}`);
+      if (obj['client-fingerprint']) lines.push(`    client-fingerprint: ${obj['client-fingerprint']}`);
+      if (obj['reality-opts']) {
+        lines.push(`    reality-opts:`);
+        lines.push(`      public-key: ${obj['reality-opts']['public-key']}`);
+        if (obj['reality-opts']['short-id']) {
+          lines.push(`      short-id: ${obj['reality-opts']['short-id']}`);
+        }
+      }
+      return lines.join('\n');
+    }
+
+    // ==================== 软路由模式注入逻辑 ====================
+    function routerAddSubscription({ name, url, prefix, path, interval, health, replaceP1, targetGroups }) {
+      let text = getCurrentYaml();
+      const defaultFilter = "^(?!.*(DIRECT|直接连接|群|邀请|返利|循环|官网|客服|网站|网址|获取|订阅|流量|到期|机场|下次|版本|官址|备用|过期|已用|联系|邮箱|工单|贩卖|通知|倒卖|防止|国内|地址|频道|无法|说明|使用|提示|特别|访问|支持|教程|关注|更新|作者|加入|USE|USED|TOTAL|EXPIRE|EMAIL|Panel|Channel|Author|Traffic|GB|Expire)).*$";
+      const safeName = safeSlug(name);
+      const finalPath = path || `./proxy_provider/${safeName}.yaml`;
+      const finalPrefix = prefix || `[${name}] `;
+
+      const block = [
+        `  ${name}:`,
+        `    type: http`,
+        `    url: "${url}"`,
+        `    interval: ${interval}`,
+        `    path: ${finalPath}`,
+        `    proxy: DIRECT`,
+        `    filter: "${defaultFilter}"`,
+        `    header:`,
+        `    health-check:`,
+        `      enable: true`,
+        `      url: https://www.gstatic.com/generate_204`,
+        `      interval: ${health}`,
+        `    override:`,
+        `      udp: true`,
+        `      additional-prefix: "${finalPrefix}"`
+      ].join('\n');
+
+      const hasProvider1 = /^  provider1:\s*$/m.test(text);
+      if (replaceP1 && hasProvider1) {
+        // 替换 proxy-providers 下的 provider1 块
+        text = text.replace(/^  provider1:\s*\n(?:(?:    .*|\s*#.*|\s*)\n)*/m, block + '\n\n');
+        // 同步替换所有 use: 中的 - provider1
+        text = text.replace(/^(\s+)-\s+provider1\s*$/gm, `$1- ${name}`);
+      } else {
+        // 追加到 proxy-providers 段末尾
+        const secRegex = /^(proxy-providers:\s*\n)([\s\S]*?)(?=^\S|\s*# ===)/m;
+        if (secRegex.test(text)) {
+          text = text.replace(secRegex, (_, h, body) => `${h}${body.replace(/\s+$/, '')}\n\n${block}\n\n`);
+        } else {
+          text = `${text.replace(/\s+$/, '')}\n\nproxy-providers:\n${block}\n`;
+        }
+        // 追加到用户勾选的 use: 策略组
+        const lines = text.split('\n');
+        let inGroups = false, curName = '', inUse = false, useIndent = '      ';
+        const out = [];
+        for (let i = 0; i < lines.length; i++) {
+          const line = lines[i];
+          if (/^proxy-groups:\s*$/.test(line)) { inGroups = true; out.push(line); continue; }
+          if (inGroups && /^\S/.test(line) && !line.trim().startsWith('#')) {
+            if (inUse && targetGroups.includes(curName) && !recentUseHas(out, name)) out.push(`${useIndent}- ${name}`);
+            inGroups = false; inUse = false;
+          }
+          if (inGroups) {
+            const nm = line.match(/^\s*-\s*name:\s*["']?(.+?)["']?\s*$/);
+            if (nm) {
+              if (inUse && targetGroups.includes(curName) && !recentUseHas(out, name)) out.push(`${useIndent}- ${name}`);
+              curName = nm[1]; inUse = false;
+            } else if (/^\s+use:\s*$/.test(line)) {
+              inUse = true;
+              useIndent = (line.match(/^(\s+)/)[1]) + '  ';
+            } else if (inUse && !/^\s*-\s+/.test(line) && line.trim() !== '') {
+              if (targetGroups.includes(curName) && !recentUseHas(out, name)) out.push(`${useIndent}- ${name}`);
+              inUse = false;
+            }
+          }
+          out.push(line);
+        }
+        if (inUse && targetGroups.includes(curName) && !recentUseHas(out, name)) out.push(`${useIndent}- ${name}`);
+        text = out.join('\n');
+      }
+
+      setCurrentYaml(text);
+    }
+
+    function recentUseHas(arr, name) {
+      for (let i = arr.length - 1; i >= 0; i--) {
+        if (/^\s+use:\s*$/.test(arr[i])) return false;
+        if (arr[i].trim() === `- ${name}`) return true;
+      }
+      return false;
+    }
+
+    function routerAddNodes(nodes, groupName, createGroup, targetGroups) {
+      let text = getCurrentYaml();
+      const blocks = nodes.map(n => proxyObjToYaml(n.obj)).join('\n\n');
+
+      // 如果没有 proxies: 段，自动插入在 proxy-groups: 之前
+      if (/^proxies:\s*$/m.test(text)) {
+        text = text.replace(/^(proxies:\s*\n)([\s\S]*?)(?=^\S|\s*# ===)/m, (_, h, body) => `${h}${body.replace(/\s+$/, '')}\n\n${blocks}\n\n`);
+      } else {
+        text = text.replace(/^(# =+ 代理策略组[^\n]*\n)?(proxy-groups:\s*\n)/m, `# ==================== 静态节点 Proxies ====================\nproxies:\n${blocks}\n\n$1$2`);
+      }
+
+      const itemToInject = (createGroup && groupName) ? groupName : null;
+      if (itemToInject) {
+        const groupExists = new RegExp(`^\\s*-\\s*name:\\s*["']?${escapeRegExp(groupName)}["']?\\s*$`, 'm').test(text);
+        if (!groupExists) {
+          const gBlock = [
+            `  - name: "${groupName}"`,
+            `    type: select`,
+            `    url: https://www.gstatic.com/generate_204`,
+            `    interval: 300`,
+            `    proxies:`,
+            ...nodes.map(n => `      - ${JSON.stringify(n.obj.name)}`)
+          ].join('\n');
+          text = text.replace(/^(proxy-groups:\s*\n)/m, `$1${gBlock}\n\n`);
+        }
+      }
+
+      targetGroups.forEach(tg => {
+        if (itemToInject) {
+          text = insertIntoGroupProxies(text, tg, itemToInject);
+        } else {
+          nodes.forEach(n => { text = insertIntoGroupProxies(text, tg, n.obj.name); });
+        }
+      });
+
+      setCurrentYaml(text);
+    }
+
+    // ==================== 手机端模式注入逻辑（保护锚点与模块标记） ====================
+    function mobileAddSubscription({ name, url, prefix, path }) {
+      let text = getCurrentYaml();
+      const finalPath = path || `./proxies/${name}.yaml`;
+      const finalPrefix = prefix || `${name}：`;
+
+      // 1. 生成使用 <<: *p 和 <<: *proxy_fp 锚点的精简块
+      const block = [
+        `  "${name}":`,
+        `    <<: *p`,
+        `    override:`,
+        `      additional-prefix: "${finalPrefix}"`,
+        `      <<: *proxy_fp`,
+        `    path: "${finalPath}"`,
+        `    url: "${url}"`
+      ].join('\n');
+
+      // 严格插入在 profile: # ← 此行位置请勿变动！ 之前
+      const markerRegex = /^(# —————————\s*\nprofile:)/m;
+      if (markerRegex.test(text)) {
+        text = text.replace(markerRegex, `${block}\n$1`);
+      } else if (/^proxy-providers:\s*$/m.test(text)) {
+        text = text.replace(/^(proxy-providers:\s*\n)/m, `$1${block}\n`);
+      }
+
+      // 2. 自动同步添加到顶部 A: &A 和 All: &All 的 use: 列表中
+      ['A: &A', 'All: &All'].forEach(anchor => {
+        const esc = escapeRegExp(anchor);
+        const anchorRegex = new RegExp(`(^${esc}[\\s\\S]*?^  use:\\s*\\n(?:  - "[^"]+"\\s*\\n)*)`, 'm');
+        if (anchorRegex.test(text)) {
+          text = text.replace(anchorRegex, (m) => {
+            if (m.includes(`- "${name}"`)) return m;
+            return `${m}  - "${name}"\n`;
+          });
+        }
+      });
+
+      setCurrentYaml(text);
+    }
+
+    function mobileAddNodes(nodes, groupName, createGroup, targetGroups) {
+      let text = getCurrentYaml();
+      const blocks = nodes.map(n => proxyObjToYaml(n.obj)).join('\n');
+
+      // 追加到 proxies: 块末尾（保留本机直连 / 拒绝 / DNS_Hijack）
+      if (/^proxy_groups:\s*&proxy_groups/m.test(text)) {
+        text = text.replace(/^(proxy_groups:\s*&proxy_groups)/m, `${blocks}\n$1`);
+      } else if (/^proxies:\s*$/m.test(text)) {
+        text = text.replace(/^(proxies:\s*\n)([\s\S]*?)(?=^\S)/m, (_, h, body) => `${h}${body.replace(/\s+$/, '')}\n${blocks}\n`);
+      }
+
+      // 注入到用户勾选的手机端目标（总模式 / ALL·延迟最低 / &proxy_groups 锚点）
+      targetGroups.forEach(tg => {
+        if (tg === '&proxy_groups') {
+          const anchorRegex = /(^proxy_groups:\s*&proxy_groups[\s\S]*?^    proxies:\s*\n)/m;
+          if (anchorRegex.test(text)) {
+            const inserts = nodes.map(n => `      - ${JSON.stringify(n.obj.name)}`).join('\n');
+            text = text.replace(anchorRegex, `$1${inserts}\n`);
+          }
+        } else {
+          nodes.forEach(n => {
+            text = insertIntoGroupProxies(text, tg, n.obj.name);
+          });
+        }
+      });
+
+      if (createGroup && groupName) {
+        const gBlock = [
+          `  - name: "${groupName}"`,
+          `    type: select`,
+          `    proxies:`,
+          ...nodes.map(n => `      - ${JSON.stringify(n.obj.name)}`)
+        ].join('\n');
+        text = text.replace(/^(proxy-groups:\s*\n)/m, `$1${gBlock}\n`);
+      }
+
+      setCurrentYaml(text);
+    }
+
+    function insertIntoGroupProxies(yamlText, groupName, itemName) {
+      const lines = yamlText.split('\n');
+      let inGroups = false, inTarget = false, inProxies = false;
+      let indent = '      ';
+      let exists = false;
+
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        if (/^proxy-groups:\s*$/.test(line)) { inGroups = true; continue; }
+        if (inGroups && /^\S/.test(line) && !line.trim().startsWith('#')) break;
+        if (inGroups) {
+          const m = line.match(/^\s*-\s*name:\s*["']?(.+?)["']?\s*$/);
+          if (m) {
+            if (inTarget && inProxies && !exists) {
+              lines.splice(i, 0, `${indent}- ${JSON.stringify(itemName)}`);
+              return lines.join('\n');
+            }
+            inTarget = (m[1] === groupName);
+            inProxies = false;
+            exists = false;
+          } else if (inTarget && /^\s+proxies:\s*$/.test(line)) {
+            inProxies = true;
+            indent = (line.match(/^(\s+)/)[1]) + '  ';
+          } else if (inTarget && inProxies) {
+            if (line.includes(itemName)) exists = true;
+            if (!/^\s*-\s+/.test(line) && line.trim() !== '') {
+              if (!exists) lines.splice(i, 0, `${indent}- ${JSON.stringify(itemName)}`);
+              return lines.join('\n');
+            }
+          }
+        }
+      }
+      if (inTarget && inProxies && !exists) lines.push(`${indent}- ${JSON.stringify(itemName)}`);
+      return lines.join('\n');
+    }
+
+    // ==================== 删除订阅 / 节点 ====================
+    window.deleteProvider = function(name) {
+      let text = getCurrentYaml();
+      const esc = escapeRegExp(name);
+      // 块删除：2空格缩进的 provider 名（兼容带引号与不带引号）
+      const blockRegex = new RegExp(`^  (?:"${esc}"|'${esc}'|${esc}):\\s*\\n(?:(?:    .*|\\s*#.*|\\s*)\\n)*`, 'm');
+      text = text.replace(blockRegex, '');
+      // 同步清理 use: 列表中的引用
+      const useLineRegex = new RegExp(`^\\s+-\\s+(?:"${esc}"|'${esc}'|${esc})\\s*\\n`, 'gm');
+      text = text.replace(useLineRegex, '');
+      setCurrentYaml(text);
+      showToast(`已移除订阅「${name}」`, 'info');
+    };
+
+    window.deleteProxy = function(name) {
+      let text = getCurrentYaml();
+      const esc = escapeRegExp(name);
+      // 块式节点删除
+      const blockRegex = new RegExp(`^  - name:\\s*["']?${esc}["']?\\s*\\n(?:(?:    .*|\\s*)\\n)*`, 'm');
+      if (blockRegex.test(text)) {
+        text = text.replace(blockRegex, '');
+      } else {
+        // 单行流式节点删除
+        const flowRegex = new RegExp(`^  -\\s*\\{\\s*name:\\s*["']?${esc}["']?.*\\}\\s*\\n?`, 'm');
+        text = text.replace(flowRegex, '');
+      }
+      setCurrentYaml(text);
+      showToast(`已移除节点「${name}」`, 'info');
+    };
+
+    // ==================== UI 刷新与渲染 ====================
+    function refreshAll() {
+      const text = getCurrentYaml();
+      validateYamlOffline(text);
+
+      // 渲染管理列表
+      const provs = parseCurrentProviders(text);
+      $('providerCountBadge').textContent = provs.length;
+      $('currentProvidersList').innerHTML = provs.length
+        ? provs.map(p => `
+          <div class="item-row">
+            <div class="item-info">
+              <div class="item-title">
+                <span>${p.name}</span>
+                ${p.url === 'url' || p.url.includes('此处引入') ? '<span class="tag tag-amber">占位符</span>' : '<span class="tag tag-sky">HTTP</span>'}
+              </div>
+              <div class="item-sub">${p.url || '无 URL'}</div>
+            </div>
+            <button type="button" class="btn btn-sm btn-danger" onclick="deleteProvider('${p.name.replace(/'/g, "\\'")}')">删除</button>
+          </div>`).join('')
+        : '<div class="empty-tip">当前配置暂无 proxy-providers 订阅</div>';
+
+      const proxies = parseCurrentProxies(text);
+      $('proxyCountBadge').textContent = proxies.length;
+      $('currentProxiesList').innerHTML = proxies.length
+        ? proxies.map(n => `
+          <div class="item-row">
+            <div class="item-info">
+              <div class="item-title">
+                <span>${n.name}</span>
+                <span class="tag tag-green">${n.type.toUpperCase()}</span>
+              </div>
+              <div class="item-sub">${n.server}</div>
+            </div>
+            <button type="button" class="btn btn-sm btn-danger" onclick="deleteProxy('${n.name.replace(/'/g, "\\'")}')">删除</button>
+          </div>`).join('')
+        : '<div class="empty-tip">当前配置暂无静态节点 proxies</div>';
+
+      // 渲染目标策略组芯片
+      renderTargetChips(text);
+    }
+
+    function renderTargetChips(text) {
+      if (state.mode === 'router') {
+        const useGroups = parseRouterUseGroups(text);
+        $('routerUseGroupsChips').innerHTML = useGroups.length
+          ? useGroups.map(g => `<label class="chip-check"><input type="checkbox" class="router-use-cb" value="${g}" checked />${g}</label>`).join('')
+          : '<span style="font-size:11px; color:var(--text-dim);">未检测到含 use: 的策略组</span>';
+
+        const nodeDefaults = ['🚀 手动选择', '♻️ 自动选择', '🇺🇸 美国节点'];
+        const allGroups = [];
+        const re = /^\s*-\s*name:\s*["']?(.+?)["']?\s*$/gm;
+        let m;
+        while ((m = re.exec(text)) !== null) {
+          if (!allGroups.includes(m[1])) allGroups.push(m[1]);
+        }
+        $('nodeTargetGroupsChips').innerHTML = allGroups.map(g =>
+          `<label class="chip-check"><input type="checkbox" class="node-target-cb" value="${g}" ${nodeDefaults.includes(g) ? 'checked' : ''} />${g}</label>`
+        ).join('');
+      } else {
+        const mobileTargets = [
+          { val: '总模式', label: '总模式', checked: true },
+          { val: 'ALL·延迟最低', label: 'ALL·延迟最低', checked: true },
+          { val: '&proxy_groups', label: '&proxy_groups 锚点（同步所有应用组）', checked: false }
+        ];
+        $('nodeTargetGroupsChips').innerHTML = mobileTargets.map(t =>
+          `<label class="chip-check"><input type="checkbox" class="node-target-cb" value="${t.val}" ${t.checked ? 'checked' : ''} />${t.label}</label>`
+        ).join('');
+      }
+    }
+
+    // ==================== 模式切换 ====================
+    function switchMode(newMode) {
+      state.mode = newMode;
+      const isRouter = newMode === 'router';
+
+      $('modeRouterBtn').className = isRouter ? 'mode-btn active-router' : 'mode-btn';
+      $('modeMobileBtn').className = !isRouter ? 'mode-btn active-mobile' : 'mode-btn';
+      $('topModePill').textContent = isRouter ? '当前：🖥️ 软路由模式' : '当前：📱 手机端模式';
+
+      $('routerSubOptions').classList.toggle('hidden', !isRouter);
+      $('mobileSubOptions').classList.toggle('hidden', isRouter);
+
+      $('modeHintText').textContent = isRouter
+        ? '当前使用《软路由源文件.yaml》，保留完整 filter 正则、策略组、规则与 rule-providers。'
+        : '当前使用《手机版YAML文件.yaml》，严格保护 &p / &A / &All 锚点及模块更新标记注释。';
+      $('currentFileLabel').textContent = state.fileNameByMode[newMode];
+      $('currentFileLabel').style.color = isRouter ? 'var(--accent-sky)' : 'var(--accent-emerald)';
+      $('footerModeProtect').textContent = isRouter
+        ? '软路由模式：保留所有原始注释、filter 正则、rules 与 rule-providers'
+        : '手机端模式：严格保护 # 订阅地址相关 与 profile: 更新标记及 YAML 锚点';
+
+      $('yamlEditor').value = state.yamlByMode[newMode];
+      refreshAll();
+    }
+
+    // ==================== 事件绑定 ====================
+    $('modeRouterBtn').addEventListener('click', () => switchMode('router'));
+    $('modeMobileBtn').addEventListener('click', () => switchMode('mobile'));
+
+    // 导入本地 YAML
+    $('importYamlBtn').addEventListener('click', () => $('fileInput').click());
+    $('fileInput').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        state.fileNameByMode[state.mode] = `已导入：${file.name}`;
+        $('currentFileLabel').textContent = state.fileNameByMode[state.mode];
+        setCurrentYaml(ev.target.result);
+        showToast(`已导入本地文件 ${file.name}`);
+      };
+      reader.readAsText(file, 'utf-8');
+      e.target.value = '';
+    });
+
+    // 重置为内置空模板
+    $('resetTemplateBtn').addEventListener('click', () => {
+      state.yamlByMode[state.mode] = TEMPLATES[state.mode];
+      state.fileNameByMode[state.mode] = state.mode === 'router' ? '内置：软路由源文件.yaml' : '内置：手机版YAML文件.yaml';
+      $('currentFileLabel').textContent = state.fileNameByMode[state.mode];
+      setCurrentYaml(TEMPLATES[state.mode]);
+      showToast('已重置为内置空模板', 'info');
+    });
+
+    // Tab 切换
+    $('tabSubBtn').addEventListener('click', () => {
+      $('tabSubPanel').classList.remove('hidden');
+      $('tabNodePanel').classList.add('hidden');
+      $('tabSubBtn').className = 'tab-btn active-sky';
+      $('tabNodeBtn').className = 'tab-btn';
+    });
+    $('tabNodeBtn').addEventListener('click', () => {
+      $('tabNodePanel').classList.remove('hidden');
+      $('tabSubPanel').classList.add('hidden');
+      $('tabNodeBtn').className = 'tab-btn active-green';
+      $('tabSubBtn').className = 'tab-btn';
+    });
+
+    // 名称自动联动前缀与路径
+    $('subName').addEventListener('input', (e) => {
+      const v = e.target.value.trim();
+      if (state.mode === 'router') {
+        $('subPrefix').value = v ? `[${v}] ` : '';
+        $('subPath').value = v ? `./proxy_provider/${safeSlug(v)}.yaml` : '';
+      } else {
+        $('subPrefix').value = v ? `${v}：` : '';
+        $('subPath').value = v ? `./proxies/${v}.yaml` : '';
+      }
+    });
+
+    // 添加 HTTP 订阅
+    $('addSubBtn').addEventListener('click', () => {
+      const name = $('subName').value.trim();
+      const url = $('subUrl').value.trim();
+      if (!name || !url) return showToast('请填写订阅名称和订阅 URL', 'error');
+
+      if (state.mode === 'router') {
+        const targetGroups = Array.from(document.querySelectorAll('.router-use-cb:checked')).map(c => c.value);
+        routerAddSubscription({
+          name,
+          url,
+          prefix: $('subPrefix').value || `[${name}] `,
+          path: $('subPath').value.trim(),
+          interval: parseInt($('subInterval').value, 10) || 3600,
+          health: parseInt($('subHealth').value, 10) || 300,
+          replaceP1: $('replaceProvider1Cb').checked,
+          targetGroups
+        });
+      } else {
+        mobileAddSubscription({
+          name,
+          url,
+          prefix: $('subPrefix').value || `${name}：`,
+          path: $('subPath').value.trim()
+        });
+      }
+
+      $('subName').value = '';
+      $('subUrl').value = '';
+      $('subPrefix').value = '';
+      $('subPath').value = '';
+      showToast(`已成功添加订阅「${name}」`);
+    });
+
+    // 节点解析预览
+    $('previewNodeBtn').addEventListener('click', () => {
+      const lines = $('nodeLinksInput').value.split('\n').map(l => l.trim()).filter(Boolean);
+      const groupName = $('nodeGroupName').value.trim();
+      if (!lines.length) return showToast('请先粘贴节点链接', 'error');
+      $('nodePreviewTbody').innerHTML = lines.map(l => {
+        const r = parseNodeLink(l, groupName);
+        if (!r || r.error) return `<tr><td colspan="4" style="color:var(--accent-rose)">${r ? r.error : '无效行'}</td></tr>`;
+        return `<tr><td>${r.obj.name}</td><td style="color:var(--accent-emerald)">${r.obj.type.toUpperCase()}</td><td>${r.obj.server}:${r.obj.port}</td><td style="color:var(--accent-sky)">${r.summary}</td></tr>`;
+      }).join('');
+      $('nodePreviewWrap').classList.remove('hidden');
+    });
+
+    // 添加原始节点
+    $('addNodeBtn').addEventListener('click', () => {
+      const lines = $('nodeLinksInput').value.split('\n').map(l => l.trim()).filter(Boolean);
+      if (!lines.length) return showToast('请先粘贴节点链接', 'error');
+      const groupName = $('nodeGroupName').value.trim();
+      const createGroup = $('nodeCreateGroupCb').checked;
+      const targetGroups = Array.from(document.querySelectorAll('.node-target-cb:checked')).map(c => c.value);
+
+      const parsed = lines.map(l => parseNodeLink(l, groupName)).filter(r => r && !r.error);
+      if (!parsed.length) return showToast('未能解析任何有效节点，请检查链接格式', 'error');
+
+      if (state.mode === 'router') {
+        routerAddNodes(parsed, groupName, createGroup, targetGroups);
+      } else {
+        mobileAddNodes(parsed, groupName, createGroup, targetGroups);
+      }
+
+      $('nodeLinksInput').value = '';
+      $('nodePreviewWrap').classList.add('hidden');
+      showToast(`已成功注入 ${parsed.length} 个节点`);
+    });
+
+    // 右侧直接编辑同步
+    $('yamlEditor').addEventListener('input', (e) => {
+      state.yamlByMode[state.mode] = e.target.value;
+      validateYamlOffline(e.target.value);
+    });
+
+    // 一键复制
+    $('copyYamlBtn').addEventListener('click', () => {
+      const ta = $('yamlEditor');
+      ta.select();
+      document.execCommand('copy');
+      window.getSelection().removeAllRanges();
+      showToast('已复制完整 YAML 到剪贴板');
+    });
+
+    // 导出下载
+    $('downloadYamlBtn').addEventListener('click', () => {
+      const content = $('yamlEditor').value;
+      const fileName = state.mode === 'router' ? '软路由配置-已添加节点.yaml' : '手机版配置-已添加节点.yaml';
+      const blob = new Blob([content], { type: 'text/yaml;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast(`已导出 ${fileName}`);
+    });
+
+    // 初始化
+    switchMode('router');
+  </script>
+</body>
+</html>
