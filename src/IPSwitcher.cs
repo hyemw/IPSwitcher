@@ -321,6 +321,17 @@ namespace IPSwitcher
             btnClose.Click += new EventHandler(delegate { HideToTray(); });
             this.Controls.Add(btnClose);
 
+            MaterialButton btnSub = new MaterialButton();
+            btnSub.Text = "订阅转换";
+            btnSub.Font = new Font("Microsoft YaHei UI", 9F, FontStyle.Bold);
+            btnSub.Size = new Size(92, 36);
+            btnSub.Location = new Point(this.Width - pad - 136, 24);
+            btnSub.FillColor = cardColor;
+            btnSub.BorderColor = borderColor;
+            btnSub.ForeColor = accentColor;
+            btnSub.Click += delegate { OpenSubscriptionConverter(); };
+            this.Controls.Add(btnSub);
+
             // ---- 当前状态卡片 ----
             RoundedPanel statusCard = new RoundedPanel();
             statusCard.Location = new Point(pad, 92);
@@ -540,6 +551,7 @@ namespace IPSwitcher
             trayMenu.Items.Add(trayMode3);
             trayMenu.Items.Add(trayUndo);
             trayMenu.Items.Add(new ToolStripSeparator());
+            trayMenu.Items.Add("订阅转换 (Clash/Mihomo)", null, delegate { OpenSubscriptionConverter(); });
             trayMenu.Items.Add("显示主界面", null, delegate { ShowMainForm(); });
             trayMenu.Items.Add("彻底退出", null, delegate { ExitApplication(); });
 
@@ -550,6 +562,24 @@ namespace IPSwitcher
             notifyIcon.ContextMenuStrip = trayMenu;
             notifyIcon.Visible = true;
             notifyIcon.DoubleClick += delegate { ShowMainForm(); };
+        }
+
+        private void OpenSubscriptionConverter()
+        {
+            try
+            {
+                string dir = Path.Combine(Path.GetTempPath(), "IPSwitcher");
+                Directory.CreateDirectory(dir);
+                string file = Path.Combine(dir, "mihomo_openclash.html");
+                using (Stream s = typeof(MainForm).Assembly.GetManifestResourceStream("IPSwitcher.assets.mihomo_openclash.html"))
+                {
+                    if (s == null) { SetStatus("订阅转换资源缺失"); return; }
+                    using (FileStream fs = new FileStream(file, FileMode.Create)) s.CopyTo(fs);
+                }
+                Process.Start(new ProcessStartInfo(file) { UseShellExecute = true });
+                SetStatus("已打开订阅转换（本地离线）");
+            }
+            catch (Exception ex) { SetStatus("打开订阅转换失败: " + ex.Message); }
         }
 
         private void HideToTray()
