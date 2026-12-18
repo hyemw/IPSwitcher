@@ -6,24 +6,24 @@
   <title>Mihomo / OpenClash 离线配置工作台（双端版）</title>
   <style>
     :root {
-      --bg-base: #070b14;
-      --bg-panel: #0f172a;
-      --bg-card: #131c31;
-      --bg-input: #090e1a;
-      --border: #1e293b;
-      --border-focus: #38bdf8;
-      --text-main: #f1f5f9;
-      --text-muted: #94a3b8;
-      --text-dim: #64748b;
-      --accent-sky: #38bdf8;
-      --accent-sky-bg: rgba(56, 189, 248, 0.14);
-      --accent-emerald: #34d399;
+      --bg-base: #f8f9fa;
+      --bg-panel: #ffffff;
+      --bg-card: #ffffff;
+      --bg-input: #ffffff;
+      --border: #dadce0;
+      --border-focus: #1a73e8;
+      --text-main: #202124;
+      --text-muted: #5f6368;
+      --text-dim: #80868b;
+      --accent-sky: #1a73e8;
+      --accent-sky-bg: rgba(26, 115, 232, 0.14);
+      --accent-emerald: #188038;
       --accent-emerald-bg: rgba(52, 211, 153, 0.14);
-      --accent-indigo: #818cf8;
+      --accent-indigo: #1a73e8;
       --accent-indigo-bg: rgba(129, 140, 248, 0.14);
-      --accent-amber: #fbbf24;
+      --accent-amber: #e37400;
       --accent-amber-bg: rgba(251, 191, 36, 0.14);
-      --accent-rose: #fb7185;
+      --accent-rose: #d93025;
       --accent-rose-bg: rgba(251, 113, 133, 0.14);
       --radius-lg: 16px;
       --radius-md: 12px;
@@ -50,7 +50,7 @@
     /* 自定义滚动条 */
     ::-webkit-scrollbar { width: 7px; height: 7px; }
     ::-webkit-scrollbar-track { background: var(--bg-base); }
-    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 999px; }
+    ::-webkit-scrollbar-thumb { background: #dadce0; border-radius: 999px; }
     ::-webkit-scrollbar-thumb:hover { background: #475569; }
 
     /* 顶部导航栏 */
@@ -58,7 +58,7 @@
       position: sticky;
       top: 0;
       z-index: 40;
-      background: rgba(15, 23, 42, 0.92);
+      background: rgba(255,255,255,0.92);
       backdrop-filter: blur(12px);
       border-bottom: 1px solid var(--border);
     }
@@ -85,7 +85,7 @@
       width: 40px;
       height: 40px;
       border-radius: 12px;
-      background: linear-gradient(135deg, #0ea5e9, #6366f1);
+      background: #1a73e8;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -97,7 +97,7 @@
       font-size: 16px;
       font-weight: 700;
       letter-spacing: -0.01em;
-      color: #fff;
+      color: #202124;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -214,7 +214,7 @@
       gap: 8px;
       font-size: 14px;
       font-weight: 600;
-      color: #fff;
+      color: #202124;
     }
 
     .step-badge {
@@ -223,7 +223,7 @@
       border-radius: 7px;
       background: var(--accent-sky-bg);
       color: var(--accent-sky);
-      border: 1px solid rgba(56, 189, 248, 0.35);
+      border: 1px solid rgba(26, 115, 232, 0.35);
       font-size: 12px;
       font-weight: 700;
       display: inline-flex;
@@ -262,14 +262,14 @@
     .mode-btn.active-router {
       background: linear-gradient(135deg, rgba(14, 165, 233, 0.16), rgba(99, 102, 241, 0.1));
       border-color: var(--accent-sky);
-      color: #fff;
-      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.2);
+      color: #202124;
+      box-shadow: 0 0 0 1px rgba(26, 115, 232, 0.2);
     }
 
     .mode-btn.active-mobile {
       background: linear-gradient(135deg, rgba(52, 211, 153, 0.16), rgba(16, 185, 129, 0.08));
       border-color: var(--accent-emerald);
-      color: #fff;
+      color: #202124;
       box-shadow: 0 0 0 1px rgba(52, 211, 153, 0.2);
     }
 
@@ -314,7 +314,7 @@
       font-size: 12px;
       font-weight: 500;
       border: 1px solid var(--border);
-      background: #1e293b;
+      background: #e8eaed;
       color: var(--text-main);
       cursor: pointer;
       transition: all 0.15s ease;
@@ -325,20 +325,20 @@
     .btn:active { transform: translateY(1px); }
 
     .btn-primary {
-      background: linear-gradient(135deg, #0ea5e9, #2563eb);
-      border-color: rgba(56, 189, 248, 0.4);
-      color: #fff;
+      background: #1a73e8;
+      border-color: rgba(26, 115, 232, 0.4);
+      color: #202124;
       font-weight: 600;
     }
     .btn-primary:hover { background: linear-gradient(135deg, #38bdf8, #3b82f6); }
 
     .btn-emerald {
-      background: linear-gradient(135deg, #10b981, #059669);
+      background: #188038;
       border-color: rgba(52, 211, 153, 0.4);
-      color: #fff;
+      color: #202124;
       font-weight: 600;
     }
-    .btn-emerald:hover { background: linear-gradient(135deg, #34d399, #10b981); }
+    .btn-emerald:hover { background: #137333; }
 
     .btn-danger {
       background: var(--accent-rose-bg);
@@ -413,7 +413,7 @@
     .field select:focus,
     .field textarea:focus {
       border-color: var(--border-focus);
-      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.15);
+      box-shadow: 0 0 0 2px rgba(26, 115, 232, 0.15);
     }
 
     .mono { font-family: var(--font-mono); }
@@ -443,7 +443,7 @@
     .tab-btn.active-sky {
       background: var(--accent-sky-bg);
       color: var(--accent-sky);
-      border-color: rgba(56, 189, 248, 0.35);
+      border-color: rgba(26, 115, 232, 0.35);
     }
 
     .tab-btn.active-green {
@@ -538,7 +538,7 @@
     .item-title {
       font-size: 12px;
       font-weight: 600;
-      color: #fff;
+      color: #202124;
       display: flex;
       align-items: center;
       gap: 6px;
@@ -608,7 +608,7 @@
       min-height: 0;
       border-radius: var(--radius-md);
       border: 1px solid var(--border);
-      background: #060a12;
+      background: #ffffff;
       overflow: hidden;
       display: flex;
     }
@@ -684,14 +684,14 @@
       font-size: 12px;
       font-weight: 500;
       border: 1px solid var(--border);
-      background: #0f172a;
-      color: #fff;
+      background: #202124;
+      color: #202124;
       box-shadow: 0 10px 25px rgba(0, 0, 0, 0.4);
       animation: slideIn 0.2s ease-out;
     }
-    .toast.success { border-color: rgba(52, 211, 153, 0.45); color: #a7f3d0; background: #06281e; }
+    .toast.success { border-color: rgba(52, 211, 153, 0.45); color: #188038; background: #e6f4ea; }
     .toast.error { border-color: rgba(251, 113, 133, 0.45); color: #fecdd3; background: #2c0b13; }
-    .toast.info { border-color: rgba(56, 189, 248, 0.45); color: #bae6fd; background: #082032; }
+    .toast.info { border-color: rgba(26, 115, 232, 0.45); color: #1a73e8; background: #e8f0fe; }
 
     @keyframes slideIn {
       from { opacity: 0; transform: translateY(8px); }
