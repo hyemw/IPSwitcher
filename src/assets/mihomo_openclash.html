@@ -118,12 +118,8 @@
   .tabbar button.active .tab-badge{color:var(--accent-ink);opacity:.92}
   .tab-badge .b-pass{color:var(--pass)} .tab-badge .b-warn{color:var(--warn)} .tab-badge .b-fail{color:var(--fail)}
   .tabbar button.active .tab-badge span{color:inherit}
-  .panel[hidden],.subpane[hidden]{display:none}
-  .subtabs{display:flex;gap:4px;background:var(--input-bg);border:1px solid var(--line);
-    border-radius:11px;padding:3px;margin-bottom:14px}
-  .subtabs button{flex:1;min-height:44px;border:none;border-radius:9px;background:transparent;
-    font-size:14.5px;font-weight:600;color:var(--muted);padding:6px 2px}
-  .subtabs button.active{background:var(--accent-soft);color:var(--accent)}
+  .panel[hidden]{display:none}
+  section.card{scroll-margin-top:92px}
   .sticky-bar{align-items:center}
   .bar-info{flex:1 1 auto;min-width:0;font-size:13px;line-height:1.45;color:var(--muted)}
   .bar-info b{color:var(--ink);font-size:14.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -135,8 +131,7 @@
   @media (max-width:420px){
     .sticky-bar{gap:8px;padding-left:10px;padding-right:10px}
     .sticky-bar button{padding:9px 12px;font-size:14.5px}
-    .tabbar button{font-size:15px}
-    .subtabs button{font-size:13.5px;padding:6px 1px}
+    .tabbar button{font-size:16px}
   }
   /* ===== 节点管理 / 确认弹窗 ===== */
   .manage-meta{color:var(--muted);font-size:13.5px;line-height:1.7;word-break:break-all}
@@ -181,109 +176,18 @@
 <body>
 <main>
   <h1>YAML 节点添加与检查</h1>
+  <p class="lede">只有两个菜单：手机的订阅在「📱 手机」里添加、删除，软路由的在「🛣️ 软路由」里添加、删除，两边各填各的、互不影响，不会把文件弄串。修改是在原文上定点插入，注释、锚点和原有结构都保留；<b>工具绝不改写订阅链接的任何字符</b>，写入的 url 与你输入逐字一致。</p>
+  <div class="privacy"><b>纯浏览器本地运行。</b>YAML 与订阅链接不会发送到任何服务器，也不会保存，刷新即清空。唯一例外：你主动点「拉取测试」时，浏览器会直接向该订阅地址发一次请求。导出的文件含有订阅链接，请勿随意分享。</div>
 
   <nav class="tabbar" id="tabbar" aria-label="配置切换">
-    <button type="button" data-tab="source" class="active">节点来源<span class="tab-badge" id="badge-source"></span></button>
-    <button type="button" data-tab="phone">📱 手机<span class="tab-badge" id="badge-phone"></span></button>
+    <button type="button" data-tab="phone" class="active">📱 手机<span class="tab-badge" id="badge-phone"></span></button>
     <button type="button" data-tab="router">🛣️ 软路由<span class="tab-badge" id="badge-router"></span></button>
   </nav>
 
   <div class="msg" id="msg" role="status"></div>
 
-  <!-- ===== 页签：节点来源 ===== -->
-  <div class="panel" id="panel-source">
-    <p class="lede">节点来源只填一次，切换到「📱 手机」或「🛣️ 软路由」页签分别应用。修改是在原文上定点插入，注释、锚点和原有结构都保留；<b>工具绝不改写订阅链接的任何字符</b>，写入的 url 与你输入逐字一致。</p>
-    <div class="privacy"><b>纯浏览器本地运行。</b>YAML 与订阅链接不会发送到任何服务器，也不会保存，刷新即清空。唯一例外：你主动点「拉取测试」时，浏览器会直接向该订阅地址发一次请求。导出的文件含有订阅链接，请勿随意分享。</div>
-
-    <section class="card" id="shared">
-      <div class="step-head"><span class="step-num">源</span><h2>共享节点来源（只填一次）</h2></div>
-      <p class="step-desc">订阅、单个节点链接、内网静态节点、直连域名/IP 在这里填好，手机与软路由两个配置共用。</p>
-
-      <div data-subgroup="source">
-        <nav class="subtabs" aria-label="节点来源分段">
-          <button type="button" data-pane="subs" class="active">订阅</button>
-          <button type="button" data-pane="singles">单个节点</button>
-          <button type="button" data-pane="statics">内网节点</button>
-          <button type="button" data-pane="lan">直连规则</button>
-        </nav>
-
-        <div class="subpane" id="source-pane-subs">
-          <p class="step-desc">优先填入模板已有的 provider 槽位（占位链接），槽位不够时自动新增 provider 并同步加入 use 列表。节点名前缀写进 <span class="mono">override.additional-prefix</span>——节点原名常没有地区字样，不加前缀地区组 filter 筛选不到。每条订阅可点「拉取测试」验证可达并自动填节点名。</p>
-          <div id="subRows"></div>
-          <button type="button" class="small" id="addSubBtn">＋ 再加一条订阅</button>
-          <p class="hint">删除这里的订阅行只影响之后的应用，<b>不会</b>删除已经应用到手机/软路由配置里的 provider。整条订阅过期且已写入配置的，请切到对应页签的「节点管理」删除。</p>
-
-          <details class="orig-box">
-            <summary>链接原文比对（防抄错端口/路径）</summary>
-            <label class="f" for="origLinks">把原始订阅链接清单粘贴到这里（一行一条，顺序与上方订阅行对应）</label>
-            <textarea id="origLinks" class="mono" rows="4" placeholder="http://…/clmi.yaml&#10;http://…/clmi.yaml" spellcheck="false"></textarea>
-            <div class="row-btns"><button type="button" class="small" id="compareBtn">逐字比对</button></div>
-            <div id="compareResult"></div>
-          </details>
-        </div>
-
-        <div class="subpane" id="source-pane-singles" hidden>
-          <p class="step-desc">零散的单节点分享链接粘贴到这里，一行一条。支持 <span class="mono">vless://</span>、<span class="mono">vmess://</span>、<span class="mono">hysteria2://</span>（含 <span class="mono">hy2://</span>）、<span class="mono">tuic://</span>、<span class="mono">anytls://</span>，顺带 <span class="mono">ss://</span> 与 <span class="mono">trojan://</span>。解析后转成 Mihomo 静态节点写入 proxies：手机进总模式/业务组/对应地区组，软路由进 🚀 手动选择/对应地区组；<b>不进 ALL·延迟最低自动测速组</b>。每个配置可在其「导入」页单独开关是否应用单个节点，也可用下方「同时应用到两个配置」。</p>
-          <div class="privacy" style="margin-bottom:12px"><b>纯本地解析，不上传、不保存。</b>链接里的 uuid/password 只在本页内存中处理，预览里打码显示，改动清单只记节点名与协议；刷新即清空。导出的 YAML 含有这些凭据，请勿随意分享。</div>
-          <label class="f" for="singleLinks">单个节点分享链接（一行一条）</label>
-          <textarea id="singleLinks" class="mono" rows="7" spellcheck="false" placeholder="vless://&lt;uuid&gt;@example.com:443?security=reality&amp;pbk=…#日本节点&#10;vmess://…&#10;hysteria2://…#香港节点"></textarea>
-          <div class="toggles">
-            <label><input type="checkbox" id="optSinglePrefix" checked>统一加地区前缀（如 🇺🇸 美国 …，保证进地区组）</label>
-          </div>
-          <div class="row-btns">
-            <button type="button" class="primary" id="parseSinglesBtn">解析预览</button>
-            <button type="button" class="danger" id="clearSinglesBtn">清空链接</button>
-          </div>
-          <p class="hint">不点解析直接应用也可以，应用时会自动解析。解析失败只影响该行并标红，不影响订阅、删除、导出等其它功能。不填单个节点时，生成结果与之前完全一致。</p>
-          <div id="singlePreview" style="margin-top:14px"></div>
-        </div>
-
-        <div class="subpane" id="source-pane-statics" hidden>
-          <p class="step-desc">内网节点虽然是内网地址，出口同样有地区：每行可选地区归类，像单个节点链接一样进对应地区组（手机：如选美国进 ALL·美国地区，同时保留总模式/业务组；软路由：选美国进 🇺🇸 美国节点，同时保留 🚀 手动选择）。选「其它」（默认）保持原行为（手机进 ALL·其它地区，软路由仅手动选择）；韩国在手机 Surfing 没有对应组，会进 ALL·其它地区并在报告注明。不加入 ALL·延迟最低自动测速组。改地区后重新应用会自动把引用从旧地区组移到新地区组，不重复添加节点。名称留空的行会被跳过。</p>
-          <div id="staticRows"></div>
-          <button type="button" class="small" id="addStaticBtn">＋ 再加一个静态节点</button>
-          <p class="hint">删除这里的内网节点行只影响之后的应用，<b>不会</b>删除已经写入手机/软路由配置的静态节点。已写入的请切到对应页签的「节点管理」删除。</p>
-        </div>
-
-        <div class="subpane" id="source-pane-lan" hidden>
-          <p class="step-desc">直连规则插入 rules 最前面。fake-ip-filter、sniffer、网关、TUN 排除只对手机配置生效；OpenClash 的 mode/DNS/TUN 由 LuCI 管理，工具绝不往软路由文件里添加这些字段。</p>
-          <div class="grid">
-            <div>
-              <label class="f" for="lanDomains">直连域名后缀（一行一个）</label>
-              <textarea id="lanDomains" class="mono" rows="6" spellcheck="false">familyds.com
-synology.me
-quickconnect.to
-direct.quickconnect.to
-lan
-local</textarea>
-            </div>
-            <div>
-              <label class="f" for="lanCidrs">直连 IP 网段（一行一个）</label>
-              <textarea id="lanCidrs" class="mono" rows="3" spellcheck="false">192.168.5.0/24</textarea>
-              <label class="f" for="gateway" style="margin-top:11px">网关 IP（手机：替换 direct-nameserver 里的 192.168.1.1）</label>
-              <input type="text" id="gateway" class="mono" value="192.168.5.2">
-            </div>
-          </div>
-          <div class="toggles">
-            <label><input type="checkbox" id="optRules" checked>插入直连规则（rules 最前面）</label>
-            <label><input type="checkbox" id="optFakeIp" checked>手机：域名加入 dns.fake-ip-filter</label>
-            <label><input type="checkbox" id="optSniffer" checked>手机：域名加入 sniffer.skip-domain</label>
-            <label><input type="checkbox" id="optGateway" checked>手机：替换 direct-nameserver 旧网关</label>
-            <label><input type="checkbox" id="optTun" checked>手机：TUN 加 route-exclude-address 网段</label>
-          </div>
-        </div>
-      </div>
-
-      <div class="row-btns" style="margin-top:18px">
-        <button type="button" class="primary" id="applyBothBtn">同时应用到两个配置</button>
-        <button type="button" class="danger" id="clearBtn">清空全部</button>
-      </div>
-      <p class="hint">同时应用要求手机、软路由页签里各自已有 YAML（载入原版模板或粘贴原文）；应用后两个页签的徽标会同步更新检查结果。</p>
-    </section>
-  </div>
-
-  <!-- ===== 页签：手机 / 软路由（内容由 buildTarget 生成） ===== -->
-  <div class="panel" id="panel-phone" hidden><div class="target" id="target-phone"></div></div>
+  <!-- ===== 菜单：手机 / 软路由（内容由 buildTarget 生成，各自独立） ===== -->
+  <div class="panel" id="panel-phone"><div class="target" id="target-phone"></div></div>
   <div class="panel" id="panel-router" hidden><div class="target" id="target-router"></div></div>
 </main>
 
@@ -694,7 +598,11 @@ function removeStaticFromText(text, name){
     if(range && (!Array.isArray(left) || !left.length))
       lines[range.start] = "proxies: []";
   }
-  return {text:lines.join("\n"), refRemoved:refRemoved};
+  /* 删掉的节点若在地区组 exclude-filter 里留有豁免，一并清理恢复原正则 */
+  var exemptionChanges = [], exemptionSkipped = [];
+  syncRegionGroupExemptions(lines, exemptionChanges, exemptionSkipped);
+  return {text:lines.join("\n"), refRemoved:refRemoved,
+          exemptionChanges:exemptionChanges.concat(exemptionSkipped)};
 }
 var SYSTEM_PROXY_NAMES = {"🌐 本机·本地直连":1, "⛔️ 禁止·拒绝连接":1, "🌐 DNS_Hijack":1};
 function isSystemProxy(p){
@@ -839,20 +747,29 @@ function addNodeToGroup(lines, groupName, nodeName){
       if(m2 && m2[1].length===groupIndent){ blockEnd=j; break; }
       if(!isBlankOrComment(lines[j]) && indentOf(lines[j])<groupIndent){ blockEnd=j; break; }
     }
-    for(var k=i;k<blockEnd;k++) if(lines[k].indexOf(nodeName)>=0) return "exists";
     var keyIndent = groupIndent+2;
     var pLine = findKeyLine(lines, i+1, blockEnd, "proxies", keyIndent+2);
     if(pLine>=0){
       var inline = lines[pLine].match(/proxies\s*:\s*\[(.*)\]\s*$/);
       if(inline){
+        /* 只认 proxies 列表里的精确条目：节点名出现在 filter/exclude-filter
+           豁免段里不算已引用（否则删掉引用后重新应用会误判已存在） */
+        var items = splitFlowList(inline[1]);
+        if(items.some(function(it){ return scalarValue(it)===nodeName; })) return "exists";
         var inner = inline[1].trim();
         lines[pLine] = " ".repeat(indentOf(lines[pLine]))+"proxies: ["+(inner?inner+", ":"")+yamlQuote(nodeName)+"]";
         return true;
       }
       var info = listInfo(lines, pLine, blockEnd);
       if(info){
+        if(info.items.some(function(it){ return scalarValue(it)===nodeName; })) return "exists";
         lines.splice(info.insertAt, 0, " ".repeat(info.itemIndent)+"- "+yamlQuote(nodeName));
         return true;
+      }
+      if(/proxies\s*:\s*\*/.test(lines[pLine])){
+        /* proxies 是锚点别名，条目不在本块内：名字出现过就视为已有引用，不重复写键 */
+        for(var k=i;k<blockEnd;k++) if(lines[k].indexOf(nodeName)>=0) return "exists";
+        return false;
       }
       lines.splice(pLine+1, 0, " ".repeat(keyIndent+2)+"- "+yamlQuote(nodeName));
       return true;
@@ -868,34 +785,403 @@ function addNodeToGroup(lines, groupName, nodeName){
 function addNodeToAnchor(lines, anchorKey, nodeName){
   var range = sectionRange(lines, anchorKey);
   if(!range) return false;
-  for(var i=range.start;i<range.end;i++) if(lines[i].indexOf(nodeName)>=0) return "exists";
   var pLine = findKeyLine(lines, range.start+1, range.end, "proxies", 8);
   if(pLine<0) return false;
   var info = listInfo(lines, pLine, range.end);
   if(!info) return false;
+  if(info.items.some(function(it){ return scalarValue(it)===nodeName; })) return "exists";
   lines.splice(info.insertAt, 0, " ".repeat(info.itemIndent)+"- "+yamlQuote(nodeName));
   return true;
 }
 
-/* 地区 → 地区组候选（手机 Surfing / 软路由 OpenClash 两套组名，顺序即优先顺序） */
+/* 地区 → 地区组候选（手机 Surfing / 软路由 OpenClash 两套组名，顺序即优先顺序）。
+   两套模板组合方式不一致：手机原版自带 ALL·其它地区；OpenClash 原版没有其它地区组，
+   只有港/美/日/新加坡/台/韩六个地区组。软路由的 🌍 其它地区由应用时按需补齐
+   （ensureOpenClashOtherGroup），内置原版模板保持原样不预置该组。 */
+var OC_OTHER_GROUP = "🌍 其它地区";
+var PHONE_OTHER_GROUP = "ALL·其它地区";
+var OC_REGION_GROUPS = ["🇭🇰 香港节点","🇺🇸 美国节点","🇯🇵 日本节点","🇸🇬 新加坡节点","🇼🇸 台湾节点","🇹🇼 台湾节点","🇰🇷 韩国节点"];
 var REGION_GROUP_MAP = {
   "日本":["ALL·日本地区","🇯🇵 日本节点"], "美国":["ALL·美国地区","🇺🇸 美国节点"],
   "香港":["ALL·香港地区","🇭🇰 香港节点"], "台湾":["ALL·中国台湾","🇼🇸 台湾节点","🇹🇼 台湾节点"],
-  "新加坡":["ALL·狮城地区","🇸🇬 新加坡节点"], "韩国":["🇰🇷 韩国节点"]
+  "新加坡":["ALL·狮城地区","🇸🇬 新加坡节点"], "韩国":["🇰🇷 韩国节点"],
+  "其它":[PHONE_OTHER_GROUP, OC_OTHER_GROUP]
 };
-var ALL_REGION_GROUPS = ["ALL·其它地区"];
+var ALL_REGION_GROUPS = [];
 Object.keys(REGION_GROUP_MAP).forEach(function(k){
   REGION_GROUP_MAP[k].forEach(function(g){ if(ALL_REGION_GROUPS.indexOf(g)<0) ALL_REGION_GROUPS.push(g); });
 });
-/* 某地区在当前配置里应进的地区组；fallback=true 表示无对应地区组、退回 ALL·其它地区（如手机选韩国） */
+/* 某地区在当前配置里应进的地区组；fallback=true 表示无对应地区组、退回其它地区组
+   （手机 ALL·其它地区 / 软路由 🌍 其它地区，如手机选韩国）。只认当前配置实际存在的组，
+   手机输出不会出现软路由组名，反之亦然。 */
 function regionTargetGroup(region, groupNames){
   groupNames = groupNames || [];
-  if(!region || region==="其它")
-    return {group: groupNames.indexOf("ALL·其它地区")>=0 ? "ALL·其它地区" : null, fallback:false};
+  var others = REGION_GROUP_MAP["其它"];
+  function otherGroup(){
+    for(var i=0;i<others.length;i++) if(groupNames.indexOf(others[i])>=0) return others[i];
+    return null;
+  }
+  if(!region || region==="其它") return {group:otherGroup(), fallback:false};
   var candidates = REGION_GROUP_MAP[region] || [];
   for(var i=0;i<candidates.length;i++)
     if(groupNames.indexOf(candidates[i])>=0) return {group:candidates[i], fallback:false};
-  return {group: groupNames.indexOf("ALL·其它地区")>=0 ? "ALL·其它地区" : null, fallback:true};
+  return {group:otherGroup(), fallback:true};
+}
+
+/* proxy-groups 内各策略组块 [{name,start,end,indent}]，end 为下一组/区块结束行 */
+function proxyGroupBlocks(lines){
+  var range = sectionRange(lines, "proxy-groups");
+  if(!range) return [];
+  var nameRe = /^( *)- +name\s*:\s*(.+?)\s*$/;
+  var blocks = [];
+  for(var i=range.start+1;i<range.end;i++){
+    var m = lines[i].match(nameRe);
+    if(m) blocks.push({name:stripQuotes(m[2]), start:i, end:range.end, indent:m[1].length});
+  }
+  for(var j=0;j<blocks.length-1;j++) blocks[j].end = blocks[j+1].start;
+  return blocks;
+}
+/* 把 provider 名补进某策略组的 use 列表（块式/流式/无 use 键都处理），返回新增数 */
+function addProvidersToGroupUse(lines, groupName, providerNames){
+  if(!providerNames.length) return 0;
+  var blocks = proxyGroupBlocks(lines);
+  var block = null;
+  blocks.forEach(function(b){ if(b.name===groupName) block = b; });
+  if(!block) return 0;
+  var keyIndent = block.indent+2;
+  var uLine = findKeyLine(lines, block.start+1, block.end, "use", keyIndent+2);
+  if(uLine>=0){
+    var inline = lines[uLine].match(/^(\s*)use\s*:\s*\[(.*)\]\s*(#.*)?$/);
+    if(inline){
+      var items = splitFlowList(inline[2]);
+      var have = items.map(scalarValue);
+      var missing = providerNames.filter(function(n){ return have.indexOf(n)<0; });
+      if(!missing.length) return 0;
+      lines[uLine] = inline[1]+"use: ["+items.concat(missing.map(yamlQuote)).join(", ")+"]"
+        +(inline[3]?" "+inline[3]:"");
+      return missing.length;
+    }
+    var info = listInfo(lines, uLine, block.end);
+    if(info){
+      var have2 = info.items.map(stripQuotes);
+      var missing2 = providerNames.filter(function(n){ return have2.indexOf(n)<0; });
+      if(!missing2.length) return 0;
+      lines.splice.apply(lines, [info.insertAt,0].concat(
+        missing2.map(function(n){ return " ".repeat(info.itemIndent)+"- "+yamlQuote(n); })));
+      return missing2.length;
+    }
+    lines.splice(uLine+1, 0, providerNames.map(function(n){
+      return " ".repeat(keyIndent+2)+"- "+yamlQuote(n); }).join("\n"));
+    return providerNames.length;
+  }
+  var at = block.end;
+  while(at>block.start+1 && isBlankOrComment(lines[at-1])) at--;
+  var blockLines = [" ".repeat(keyIndent)+"use:"].concat(providerNames.map(function(n){
+    return " ".repeat(keyIndent+2)+"- "+yamlQuote(n); }));
+  lines.splice.apply(lines, [at,0].concat(blockLines));
+  return providerNames.length;
+}
+/* 把 🌍 其它地区引用加进所有含地区组列表的 proxies（韩国节点后，无韩国则最后一个地区组后），
+   幂等：已有引用的组跳过。返回新增引用处数。 */
+function addOtherGroupReferences(lines){
+  var blocks = proxyGroupBlocks(lines);
+  var inserts = [], flowEdits = [];
+  blocks.forEach(function(block){
+    if(block.name===OC_OTHER_GROUP) return;
+    var pLine = findKeyLine(lines, block.start+1, block.end, "proxies", block.indent+4);
+    if(pLine<0) return;
+    var inline = lines[pLine].match(/^(\s*)proxies\s*:\s*\[(.*)\]\s*(#.*)?$/);
+    if(inline){
+      var items = splitFlowList(inline[2]);
+      var values = items.map(scalarValue);
+      if(values.indexOf(OC_OTHER_GROUP)>=0) return;
+      var regionIdx = values.map(function(v,i){ return OC_REGION_GROUPS.indexOf(v)>=0 ? i : -1; })
+        .filter(function(i){ return i>=0; });
+      if(!regionIdx.length) return;
+      var koreaIdx = values.indexOf("🇰🇷 韩国节点");
+      var atIdx = (koreaIdx>=0 ? koreaIdx : regionIdx[regionIdx.length-1]) + 1;
+      items.splice(atIdx, 0, OC_OTHER_GROUP);
+      flowEdits.push({line:pLine, text:inline[1]+"proxies: ["+items.join(", ")+"]"
+        +(inline[3]?" "+inline[3]:"")});
+      return;
+    }
+    if(!/^\s*proxies\s*:\s*(#.*)?$/.test(lines[pLine])) return;
+    var itemIndent = null, entries = [];
+    for(var k=pLine+1;k<block.end;k++){
+      var line = lines[k];
+      if(isBlankOrComment(line)) continue;
+      var ind = indentOf(line);
+      var im = line.match(/^( *)- +(.*)$/);
+      if(itemIndent===null){
+        if(im && ind>indentOf(lines[pLine])){ itemIndent = ind; entries.push({line:k, value:scalarValue(im[2])}); }
+        else break;
+      }else if(im && ind===itemIndent){
+        entries.push({line:k, value:scalarValue(im[2])});
+      }else if(ind>itemIndent){
+        continue; /* 条目续行 */
+      }else break;
+    }
+    var vals = entries.map(function(e){ return e.value; });
+    if(vals.indexOf(OC_OTHER_GROUP)>=0) return;
+    var regionEntries = entries.filter(function(e){ return OC_REGION_GROUPS.indexOf(e.value)>=0; });
+    if(!regionEntries.length) return;
+    var korea = entries.filter(function(e){ return e.value==="🇰🇷 韩国节点"; })[0];
+    var anchor = korea || regionEntries[regionEntries.length-1];
+    inserts.push({at:anchor.line+1, text:" ".repeat(itemIndent)+"- "+OC_OTHER_GROUP});
+  });
+  flowEdits.forEach(function(e){ lines[e.line] = e.text; });
+  inserts.sort(function(a,b){ return b.at-a.at; });
+  inserts.forEach(function(ins){ lines.splice(ins.at, 0, ins.text); });
+  return inserts.length + flowEdits.length;
+}
+/* OpenClash 其它地区组补齐：仅当有地区为「其它」的内网/单节点时调用。
+   已有 🌍 其它地区组则复用（只补 use 与业务组引用）；没有则在韩国节点组后新建
+   url-test 组（filter .* + exclude-filter 排除已知地区，use 全部已应用 provider），
+   静态节点随后由 addNodeToGroup 写进其 proxies。幂等，不重复建组/引用。
+   组变空时保留不删，由检查报告警告。 */
+var OC_OTHER_EXCLUDE = "(?i)(港|hk|hong ?kong|🇭🇰|美|洛杉矶|硅谷|西雅图|us|united ?states|🇺🇸"
+  + "|日本|东京|大阪|jp|japan|🇯🇵|新加坡|坡|狮城|sg|singapore|🇸🇬|台|tw|taiwan|taipei"
+  + "|韩|kr|korea|seoul|首尔|🇰🇷)";
+function ensureOpenClashOtherGroup(lines, appliedProviders, changes, skipped){
+  var blocks = proxyGroupBlocks(lines);
+  if(!blocks.length){
+    skipped.push("原文没有 proxy-groups 策略组结构，🌍 其它地区组未能自动补齐，其它地区节点只能手动选择");
+    return false;
+  }
+  var existing = null, korea = null, lastRegion = null;
+  blocks.forEach(function(b){
+    if(b.name===OC_OTHER_GROUP) existing = b;
+    if(b.name==="🇰🇷 韩国节点") korea = b;
+    if(OC_REGION_GROUPS.indexOf(b.name)>=0) lastRegion = b;
+  });
+  var created = false;
+  if(!existing){
+    var anchor = korea || lastRegion || blocks[blocks.length-1];
+    var ind = " ".repeat(anchor.indent), key = " ".repeat(anchor.indent+2);
+    var at = anchor.end;
+    while(at>anchor.start+1 && isBlankOrComment(lines[at-1])) at--;
+    var groupLines = [
+      ind+"- name: "+OC_OTHER_GROUP,
+      key+"type: url-test",
+      key+"url: https://www.gstatic.com/generate_204",
+      key+"interval: 300",
+      key+"tolerance: 50",
+      key+"filter: "+yamlQuote(".*"),
+      key+"exclude-filter: "+yamlQuote(OC_OTHER_EXCLUDE)
+    ];
+    if(appliedProviders.length){
+      groupLines.push(key+"use:");
+      appliedProviders.forEach(function(n){ groupLines.push(key+"  - "+yamlQuote(n)); });
+    }
+    lines.splice.apply(lines, [at,0].concat(groupLines));
+    created = true;
+  }else{
+    var useAdded = addProvidersToGroupUse(lines, OC_OTHER_GROUP, appliedProviders);
+    if(useAdded)
+      changes.push("已复用配置中已有的「"+OC_OTHER_GROUP+"」组，并补齐 use 引用 "+useAdded+" 个 provider");
+  }
+  var refs = addOtherGroupReferences(lines);
+  if(created)
+    changes.push("OpenClash 原版没有其它地区组，已自动新增「"+OC_OTHER_GROUP+"」组"
+      +"（url-test，filter .* + exclude-filter 排除港/美/日/新加坡/台/韩"
+      +(appliedProviders.length?("，use 全部已应用 provider："+appliedProviders.join("、")):"，暂无已应用 provider")
+      +"），订阅里未知地区节点也会落入该组"
+      +(refs?("；引用已加入 "+refs+" 处含地区组列表的 proxies（韩国节点后）"):""));
+  else if(refs)
+    changes.push("「"+OC_OTHER_GROUP+"」引用已补入 "+refs+" 处含地区组列表的 proxies（韩国节点后）");
+  return true;
+}
+
+/* ============ 地区组显式节点过滤豁免 ============
+   Mihomo 语义（regexp2 引擎）：filter 只作用于 use 的订阅节点，但
+   exclude-filter 作用于组内全部成员，连显式写进 proxies 的静态/单节点
+   一起过滤。于是 JP-US-Relay、HK-US-Relay 这类名字含地区词的节点选了
+   「其它地区」后，在手动选择里能看到、在其它地区组里却被 exclude-filter
+   误杀（内网节点名字无地区词所以留下）。修复：给地区组的 exclude-filter
+   加精确全名豁免 ^(?!(?:名1|名2)$).*(?:原正则)，只放行用户明确归到该组
+   的显式节点；订阅节点仍按原正则走——未知地区自动落其它地区、已知地区
+   不串入。include-all 组 filter 也会作用于显式节点，同理在 filter 末尾
+   加 |^(?:名1|名2)$。豁免段由 syncRegionGroupExemptions 按组内当前显式
+   引用重算：添加/改地区/删除节点后自动增删，恢复原样时逐字还原。 */
+/* 解析豁免段里的字面名列表（转义名|转义名），含未转义元字符则不是本工具写的，返回 null */
+function parseLiteralNameList(raw){
+  var rawParts = [], cur = "";
+  for(var i=0;i<raw.length;i++){
+    var c = raw[i];
+    if(c==="\\" && i+1<raw.length){ cur += c + raw[++i]; }
+    else if(c==="|"){ rawParts.push(cur); cur = ""; }
+    else cur += c;
+  }
+  rawParts.push(cur);
+  var names = [];
+  for(var j=0;j<rawParts.length;j++){
+    var part = rawParts[j];
+    for(var t=0;t<part.length;t++){
+      if(part[t]==="\\"){ t++; continue; }
+      if(".*+?^${}[]()".indexOf(part[t])>=0) return null;
+    }
+    names.push(part.replace(/\\(.)/g, "$1"));
+  }
+  return names;
+}
+var EXEMPT_NAME_LIST = "((?:\\\\.|[^()|\\\\])+(?:\\|(?:\\\\.|[^()|\\\\])+)*)";
+/* exclude-filter 豁免包装解析：{base:原正则, names:豁免名}；非本工具包装则 base 为原文、names 空 */
+function parseGroupExcludeExemption(pattern){
+  var p = String(pattern);
+  var parts = p.split("`"), bases = [], names = null;
+  var re = new RegExp("^\\^\\(\\?!\\(\\?:" + EXEMPT_NAME_LIST + "\\)\\$\\)\\.\\*\\(\\?:([\\s\\S]*)\\)$");
+  for(var i=0;i<parts.length;i++){
+    var m = parts[i].match(re);
+    if(!m) return {base:p, names:[]};
+    var ns = parseLiteralNameList(m[1]);
+    if(!ns) return {base:p, names:[]};
+    if(names && ns.join("\u0000")!==names.join("\u0000")) return {base:p, names:[]};
+    names = ns;
+    bases.push(m[2]);
+  }
+  return {base:bases.join("`"), names:names||[]};
+}
+function buildGroupExcludeExemption(base, names){
+  if(!names.length) return base;
+  var look = "^(?!(?:" + names.map(escapeRegExp).join("|") + ")$).*(?:";
+  return String(base).split("`").map(function(part){ return look + part + ")"; }).join("`");
+}
+/* filter 豁免后缀解析：{base:原正则, names:豁免名} */
+function parseGroupFilterExemption(pattern){
+  var p = String(pattern);
+  var m = p.match(new RegExp("\\|\\^\\(\\?:" + EXEMPT_NAME_LIST + "\\)\\$$"));
+  if(!m) return {base:p, names:[]};
+  var ns = parseLiteralNameList(m[1]);
+  if(!ns) return {base:p, names:[]};
+  return {base:p.slice(0, m.index), names:ns};
+}
+function buildGroupFilterExemption(base, names){
+  if(!names.length) return base;
+  return String(base) + "|^(?:" + names.map(escapeRegExp).join("|") + ")$";
+}
+/* 组过滤正则是否命中名字（反引号分隔多条，任一命中即命中）；
+   JS 无法模拟的写法返回 null，调用方按「无法确定」处理 */
+function groupPatternMatches(pattern, name){
+  if(pattern==null) return null;
+  try{
+    return String(pattern).split("`").some(function(part){
+      return toJsRegExp(part).test(name);
+    });
+  }catch(e){ return null; }
+}
+/* 含豁免段的 filter/exclude-filter 对某名字的实际判定（豁免只认精确全名） */
+function groupFilterMatches(group, name){
+  if(!group || group.filter==null) return true;
+  var parsed = parseGroupFilterExemption(group.filter);
+  if(parsed.names.indexOf(name)>=0) return true;
+  return groupPatternMatches(parsed.base, name);
+}
+function groupExcludeMatches(group, name){
+  if(!group || group["exclude-filter"]==null) return false;
+  var parsed = parseGroupExcludeExemption(group["exclude-filter"]);
+  if(parsed.names.indexOf(name)>=0) return false;
+  return groupPatternMatches(parsed.base, name);
+}
+/* 把某策略组的 filter/exclude-filter 定点写为新值（块式键替换；键由锚点
+   合并而来时在本组内新增显式键覆盖锚点）。流式单行组定位不到返回 false。 */
+function setGroupPatternLine(lines, groupName, key, value){
+  var block = null;
+  proxyGroupBlocks(lines).forEach(function(b){ if(b.name===groupName) block = b; });
+  if(!block) return false;
+  var keyLine = findKeyLine(lines, block.start+1, block.end, key, block.indent+4);
+  if(value==null || value===""){
+    if(keyLine<0) return true;
+    var end = keyLine+1;
+    if(/:\s*[>|]/.test(lines[keyLine])){
+      while(end<block.end && (isBlankOrComment(lines[end]) || indentOf(lines[end])>indentOf(lines[keyLine]))) end++;
+      while(end>keyLine+1 && isBlankOrComment(lines[end-1])) end--;
+    }
+    lines.splice(keyLine, end-keyLine);
+    return true;
+  }
+  if(keyLine>=0){
+    if(/:\s*[>|]/.test(lines[keyLine])){
+      var end2 = keyLine+1;
+      while(end2<block.end && (isBlankOrComment(lines[end2]) || indentOf(lines[end2])>indentOf(lines[keyLine]))) end2++;
+      while(end2>keyLine+1 && isBlankOrComment(lines[end2-1])) end2--;
+      lines.splice(keyLine+1, end2-keyLine-1);
+    }
+    lines[keyLine] = " ".repeat(indentOf(lines[keyLine])) + key + ": " + yamlQuote(value);
+    return true;
+  }
+  lines.splice(block.start+1, 0, " ".repeat(block.indent+2) + key + ": " + yamlQuote(value));
+  return true;
+}
+/* 按各地区组当前显式 proxies 引用重算过滤豁免（幂等）。
+   只豁免真正会被过滤掉的显式静态节点；名字不含地区词的（如内网节点）
+   不动原正则。节点改地区/删除后旧豁免自动移除、原正则逐字恢复。 */
+function syncRegionGroupExemptions(lines, changes, skipped){
+  changes = changes || [];
+  skipped = skipped || [];
+  var parsed = parseYaml(lines.join("\n"));
+  if(parsed.error) return 0;
+  var det = detect(parsed.doc, "");
+  var staticNames = {};
+  det.proxies.forEach(function(p){
+    if(p && p.name && !isSystemProxy(p)) staticNames[p.name] = true;
+  });
+  var changedGroups = 0;
+  det.groups.forEach(function(g){
+    if(!g || ALL_REGION_GROUPS.indexOf(g.name)<0) return;
+    var explicit = [];
+    (Array.isArray(g.proxies) ? g.proxies : []).forEach(function(n){
+      if(staticNames[n] && explicit.indexOf(n)<0) explicit.push(n);
+    });
+    var curFilter = g.filter==null ? null : String(g.filter);
+    var curExclude = g["exclude-filter"]==null ? null : String(g["exclude-filter"]);
+    if(curFilter==null && curExclude==null) return;
+    var fParsed = curFilter==null ? {base:null, names:[]} : parseGroupFilterExemption(curFilter);
+    var eParsed = curExclude==null ? {base:null, names:[]} : parseGroupExcludeExemption(curExclude);
+    var includeAll = !!(g["include-all"] || g["include-all-proxies"]);
+    var filterNames = [], excludeNames = [], badNames = [];
+    explicit.forEach(function(n){
+      if(n.indexOf("`")>=0){ badNames.push(n); return; }
+      if(curFilter!=null && includeAll && groupPatternMatches(fParsed.base, n)!==true)
+        filterNames.push(n);
+      if(curExclude!=null && groupPatternMatches(eParsed.base, n)!==false)
+        excludeNames.push(n);
+    });
+    var newFilter = curFilter==null ? null
+      : (filterNames.length ? buildGroupFilterExemption(fParsed.base, filterNames) : fParsed.base);
+    var newExclude = curExclude==null ? null
+      : (excludeNames.length ? buildGroupExcludeExemption(eParsed.base, excludeNames) : eParsed.base);
+    if(badNames.length && (curExclude!=null || (curFilter!=null && includeAll)))
+      skipped.push("「"+g.name+"」里显式节点 "+badNames.join("、")
+        +" 名字含反引号，Mihomo 用反引号分隔多条过滤正则，无法给它加豁免，可能被 exclude-filter 过滤掉；改名去掉反引号后重新应用即可。");
+    var edits = [];
+    if(newFilter!==curFilter) edits.push({key:"filter", value:newFilter, names:filterNames});
+    if(newExclude!==curExclude) edits.push({key:"exclude-filter", value:newExclude, names:excludeNames});
+    if(!edits.length) return;
+    var ok = true;
+    edits.forEach(function(ed){
+      if(!setGroupPatternLine(lines, g.name, ed.key, ed.value)) ok = false;
+    });
+    if(!ok){
+      skipped.push("「"+g.name+"」的 filter/exclude-filter 未能定点写入（可能是单行流式写法），"
+        +"显式节点可能被过滤掉、客户端里看不到，请手动给该组 exclude-filter 加精确名豁免。");
+      return;
+    }
+    changedGroups++;
+    var exemptNames = [];
+    edits.forEach(function(ed){
+      ed.names.forEach(function(n){ if(exemptNames.indexOf(n)<0) exemptNames.push(n); });
+    });
+    if(exemptNames.length)
+      changes.push("「"+g.name+"」已给显式节点加过滤豁免："+exemptNames.join("、")
+        +"（exclude-filter 连显式 proxies 一起过滤，名字含地区词会被误杀、客户端里看不到；"
+        +"豁免只认精确全名，订阅节点仍按原过滤走"
+        +((g.name===OC_OTHER_GROUP || g.name===PHONE_OTHER_GROUP)
+          ? "，未知地区订阅节点仍自动落入该组、已知地区不串入" : "")
+        +"）");
+    else
+      changes.push("「"+g.name+"」已移除不再需要的显式节点过滤豁免，filter/exclude-filter 恢复原样");
+  });
+  return changedGroups;
 }
 /* 从某个策略组的 proxies 列表移除节点引用（块式/流式都处理），返回移除处数。
    只动该组，不碰总模式/手动选择/锚点等其它引用；列表删空时保留 proxies: []。 */
@@ -1003,8 +1289,11 @@ function appendToKeyList(lines, key, maxIndent, newItems, parentKey){
 
 /* ============ 单个节点分享链接解析（纯本地，异常隔离：单行失败只标红该行） ============ */
 var SINGLE_REGIONS = ["日本","美国","香港","台湾","新加坡","韩国","其它"];
-var singleState = [];
-var singleParsedText = null;
+/* 单个节点链接按目标独立：手机页与软路由页各填各的，互不影响 */
+var singleStates = {
+  phone:{rows:[], parsedText:null},
+  router:{rows:[], parsedText:null}
+};
 
 function safeDecode(s){
   try{ return decodeURIComponent(String(s)); }catch(e){ return String(s); }
@@ -1013,12 +1302,20 @@ function guessRegion(name){
   var n = String(name||"");
   var low = n.toLowerCase();
   function code(c){ return new RegExp("(^|[^a-z])"+c+"([^a-z]|$)").test(low); }
-  if(/🇯🇵|日本|东京|東京|大阪|japan|tokyo|osaka/.test(low) || code("jp")) return "日本";
-  if(/🇺🇸|美国|美國|洛杉矶|洛杉磯|硅谷|西雅图|纽约|america|united ?states|los ?angeles|silicon|seattle/.test(low) || code("us") || code("usa")) return "美国";
-  if(/🇭🇰|香港|hong ?kong/.test(low) || code("hk")) return "香港";
-  if(/🇹🇼|台湾|台灣|台北|taiwan|taipei/.test(low) || code("tw")) return "台湾";
-  if(/🇸🇬|新加坡|狮城|獅城|singapore/.test(low) || code("sg")) return "新加坡";
-  if(/🇰🇷|韩国|韓國|首尔|首爾|korea|seoul/.test(low) || code("kr")) return "韩国";
+  /* 先认国旗/中文地区词，再认英文/代码：如「美国JapanGo」出口是美国（经日本中转），
+     中文词优先才不会被名字里的 Japan 带偏；纯英文名如 HK-US-Relay 仍按出口 US 归类 */
+  if(/🇯🇵|日本|东京|東京|大阪/.test(low)) return "日本";
+  if(/🇺🇸|美国|美國|洛杉矶|洛杉磯|硅谷|西雅图|纽约/.test(low)) return "美国";
+  if(/🇭🇰|香港/.test(low)) return "香港";
+  if(/🇹🇼|台湾|台灣|台北/.test(low)) return "台湾";
+  if(/🇸🇬|新加坡|狮城|獅城/.test(low)) return "新加坡";
+  if(/🇰🇷|韩国|韓國|首尔|首爾/.test(low)) return "韩国";
+  if(/japan|tokyo|osaka/.test(low) || code("jp")) return "日本";
+  if(/america|united ?states|los ?angeles|silicon|seattle/.test(low) || code("us") || code("usa")) return "美国";
+  if(/hong ?kong/.test(low) || code("hk")) return "香港";
+  if(/taiwan|taipei/.test(low) || code("tw")) return "台湾";
+  if(/singapore/.test(low) || code("sg")) return "新加坡";
+  if(/korea|seoul/.test(low) || code("kr")) return "韩国";
   return "其它";
 }
 function regionPrefix(region){
@@ -1308,7 +1605,10 @@ function parseSingleLink(raw, lineNo){
 function parseSingleLinks(text){
   var rows = [], seenRaw = {};
   String(text||"").split("\n").forEach(function(line, idx){
-    var raw = line.trim();
+    /* 两条链接粘在同一行（空格分隔）时自动拆开，避免第二条被吞进第一条的节点名 */
+    line.split(/\s+(?=(?:vless|vmess|hysteria2|hy2|tuic|anytls|ss|trojan):\/\/)/i)
+    .forEach(function(part){
+    var raw = part.trim();
     if(!raw) return;
     var row;
     try{ row = parseSingleLink(raw, idx+1); }
@@ -1322,56 +1622,59 @@ function parseSingleLinks(text){
       row.warnings.push("与第 "+seenRaw[raw]+" 行是同一条链接，重复行不会重复写入");
     }else seenRaw[raw] = idx+1;
     rows.push(row);
+    });
   });
   return rows;
 }
-function singlePrefixEnabled(){
-  var el = document.getElementById("optSinglePrefix");
+function singlePrefixEnabled(k){
+  var el = document.getElementById(k+"-optSinglePrefix");
   return !el || el.checked;
 }
-function finalSingleName(row){
-  return withRegionPrefix(String(row.name||"").trim(), row.region, singlePrefixEnabled());
+function finalSingleName(k, row){
+  return withRegionPrefix(String(row.name||"").trim(), row.region, singlePrefixEnabled(k));
 }
-function ensureSinglesParsed(){
-  var el = document.getElementById("singleLinks");
-  if(!el) return singleState;
-  if(singleParsedText !== el.value){
-    singleState = parseSingleLinks(el.value);
-    singleParsedText = el.value;
-    renderSinglePreview();
+function ensureSinglesParsed(k){
+  var st = singleStates[k];
+  var el = document.getElementById(k+"-singleLinks");
+  if(!el) return st.rows;
+  if(st.parsedText !== el.value){
+    st.rows = parseSingleLinks(el.value);
+    st.parsedText = el.value;
+    renderSinglePreview(k);
   }
-  return singleState;
+  return st.rows;
 }
-function readSingleNodes(){
-  ensureSinglesParsed();
+function readSingleNodes(k){
+  ensureSinglesParsed(k);
   var out = [];
-  singleState.forEach(function(row){
+  singleStates[k].rows.forEach(function(row){
     if(!row.ok || row.duplicate) return;
-    var name = finalSingleName(row);
+    var name = finalSingleName(k, row);
     if(!name) return;
     var proxy = {};
-    Object.keys(row.proxy).forEach(function(k){ proxy[k] = row.proxy[k]; });
+    Object.keys(row.proxy).forEach(function(key){ proxy[key] = row.proxy[key]; });
     proxy.name = name;
     out.push({name:name, region:row.region, protocol:row.protocol, server:row.server,
               port:row.port, lineNo:row.lineNo, warnings:row.warnings.slice(), proxy:proxy});
   });
   return out;
 }
-function renderSinglePreview(){
-  var box = document.getElementById("singlePreview");
+function renderSinglePreview(k){
+  var box = document.getElementById(k+"-singlePreview");
   if(!box) return;
-  if(!singleState.length){ box.innerHTML = ""; return; }
+  var rows = singleStates[k].rows;
+  if(!rows.length){ box.innerHTML = ""; return; }
   var nameCount = {};
-  singleState.forEach(function(r){
-    if(r.ok && !r.duplicate){ var n = finalSingleName(r); nameCount[n] = (nameCount[n]||0)+1; }
+  rows.forEach(function(r){
+    if(r.ok && !r.duplicate){ var n = finalSingleName(k, r); nameCount[n] = (nameCount[n]||0)+1; }
   });
-  var okN = singleState.filter(function(r){return r.ok && !r.duplicate;}).length;
-  var html = '<h3 class="sub-h">解析预览（'+singleState.length+' 条，可添加 '+okN+' 条）</h3>';
-  singleState.forEach(function(row, i){
+  var okN = rows.filter(function(r){return r.ok && !r.duplicate;}).length;
+  var html = '<h3 class="sub-h">解析预览（'+rows.length+' 条，可添加 '+okN+' 条）</h3>';
+  rows.forEach(function(row, i){
     var statusCls, statusText;
     if(!row.ok){ statusCls = "fail"; statusText = "✗ 解析失败：第 "+row.lineNo+" 行 — " + row.errors.join("；"); }
     else if(row.duplicate){ statusCls = "warn"; statusText = "⚠ 重复链接，不会重复写入"; }
-    else if(nameCount[finalSingleName(row)]>1){ statusCls = "warn"; statusText = "⚠ 与其它单节点重名，写入时自动加后缀区分"; }
+    else if(nameCount[finalSingleName(k, row)]>1){ statusCls = "warn"; statusText = "⚠ 与其它单节点重名，写入时自动加后缀区分"; }
     else if(row.warnings.length){ statusCls = "warn"; statusText = "⚠ 可添加，但注意：" + row.warnings.join("；"); }
     else { statusCls = "pass"; statusText = "✓ 可添加"; }
     var regionOptions = SINGLE_REGIONS.map(function(rg){
@@ -1383,8 +1686,8 @@ function renderSinglePreview(){
       + '<div class="single-grid"><div>'
       + '<label class="f">节点名（可改）</label>'
       + '<input type="text" class="single-name" value="'+esc(row.name)+'" '+(row.ok?"":"disabled")+'>'
-      + (row.ok && finalSingleName(row)!==String(row.name).trim()
-          ? '<div class="hint">写入名称：'+esc(finalSingleName(row))+'</div>' : "")
+      + (row.ok && finalSingleName(k, row)!==String(row.name).trim()
+          ? '<div class="hint">写入名称：'+esc(finalSingleName(k, row))+'</div>' : "")
       + '</div><div>'
       + '<label class="f">地区</label>'
       + '<select class="single-region" '+(row.ok?"":"disabled")+'>'+regionOptions+'</select>'
@@ -1402,16 +1705,16 @@ function renderSinglePreview(){
     var i = parseInt(el.getAttribute("data-single-idx"),10);
     var nameEl = el.querySelector(".single-name");
     var regionEl = el.querySelector(".single-region");
-    if(nameEl) nameEl.addEventListener("input", function(){ singleState[i].name = nameEl.value; });
-    if(nameEl) nameEl.addEventListener("change", renderSinglePreview);
+    if(nameEl) nameEl.addEventListener("input", function(){ singleStates[k].rows[i].name = nameEl.value; });
+    if(nameEl) nameEl.addEventListener("change", function(){ renderSinglePreview(k); });
     if(regionEl) regionEl.addEventListener("change", function(){
-      singleState[i].region = regionEl.value;
-      renderSinglePreview();
+      singleStates[k].rows[i].region = regionEl.value;
+      renderSinglePreview(k);
     });
     var del = el.querySelector("[data-single-del]");
     if(del) del.addEventListener("click", function(){
-      singleState.splice(i,1);
-      renderSinglePreview();
+      singleStates[k].rows.splice(i,1);
+      renderSinglePreview(k);
       updateBadges();
     });
   });
@@ -1445,9 +1748,9 @@ function proxyYamlLines(proxy){
 }
 
 /* ============ 读取界面输入 ============ */
-function readSubRows(){
+function readSubRows(k){
   var rows = [];
-  document.querySelectorAll("#subRows .entry").forEach(function(el){
+  document.querySelectorAll("#"+k+"-subRows .entry").forEach(function(el){
     rows.push({
       region: el.querySelector(".sub-region").value,
       label: el.querySelector(".sub-label").value.trim(),
@@ -1458,9 +1761,9 @@ function readSubRows(){
   });
   return rows;
 }
-function readStaticRows(){
+function readStaticRows(k){
   var rows = [];
-  document.querySelectorAll("#staticRows .entry").forEach(function(el){
+  document.querySelectorAll("#"+k+"-staticRows .entry").forEach(function(el){
     rows.push({
       name: el.querySelector(".st-name").value.trim(),
       type: el.querySelector(".st-type").value,
@@ -1472,14 +1775,19 @@ function readStaticRows(){
   });
   return rows.filter(function(r){ return r.name && r.server && r.port; });
 }
-function readLan(){
-  function list(id){ return $(id).value.split("\n").map(function(s){return s.trim().replace(/^\+\./,"");}).filter(Boolean); }
+function readLan(k){
+  function list(id){
+    var el = $(k+"-"+id);
+    return el ? el.value.split("\n").map(function(s){return s.trim().replace(/^\+\./,"");}).filter(Boolean) : [];
+  }
+  function chk(id){ var el = $(k+"-"+id); return !!(el && el.checked); }
+  var gw = $(k+"-gateway");
   return {
     domains: list("lanDomains"), cidrs: list("lanCidrs"),
-    gateway: $("gateway").value.trim(),
-    optRules: $("optRules").checked, optFakeIp: $("optFakeIp").checked,
-    optSniffer: $("optSniffer").checked, optGateway: $("optGateway").checked,
-    optTun: $("optTun").checked
+    gateway: gw ? gw.value.trim() : "",
+    optRules: chk("optRules"), optFakeIp: chk("optFakeIp"),
+    optSniffer: chk("optSniffer"), optGateway: chk("optGateway"),
+    optTun: chk("optTun")
   };
 }
 
@@ -1568,9 +1876,32 @@ function applyChanges(originalText, subs, statics, lan, opts, singles){
       changes.push("屏蔽关键词（"+blockedKw.join("、")+"）已同步写入 "+kwChanged+" 个 provider 的 exclude-filter（与原有过滤合并，未覆盖）");
   }
 
+  /* --- OpenClash 其它地区组补齐（两套模板组合方式不一致的对齐点）---
+     手机 Surfing 原版自带 ALL·其它地区；OpenClash 原版没有。仅当软路由本次有
+     地区为「其它」的内网/单节点时才补 🌍 其它地区组；没有其它节点时不建组，
+     输出与升级前逐字一致。手机配置永不走这里，不会混入软路由组名。 */
+  var effectiveGroupNames = det.groupNames.slice();
+  var needOcOther = isOC && (statics.some(function(n){ return (n.region||"其它")==="其它"; })
+    || singles.some(function(n){ return n.region==="其它"; }));
+  if(needOcOther){
+    var afterSubs = parseYaml(lines.join("\n"));
+    var appliedProviders = [];
+    if(!afterSubs.error){
+      var nowProviders = (afterSubs.doc["proxy-providers"]
+        && typeof afterSubs.doc["proxy-providers"]==="object")
+        ? afterSubs.doc["proxy-providers"] : {};
+      appliedProviders = Object.keys(nowProviders).filter(function(n){
+        return !isPlaceholderUrl((nowProviders[n]||{}).url); });
+    }
+    if(ensureOpenClashOtherGroup(lines, appliedProviders, changes, skipped)
+       && effectiveGroupNames.indexOf(OC_OTHER_GROUP)<0)
+      effectiveGroupNames.push(OC_OTHER_GROUP);
+  }
+
   /* --- 静态（内网）节点：按所选地区归类，与单个节点一致 ---
-     地区为其它（默认）保持原行为；选美国等地区进对应地区组，同时保留总模式/业务组锚点
-     （手机）或 🚀 手动选择（软路由）；不进 ALL·延迟最低自动测速组。
+     地区为其它（默认）：手机进 ALL·其它地区，软路由进 🌍 其它地区（上一步补齐）；
+     选美国等地区进对应地区组，同时保留总模式/业务组锚点（手机）或 🚀 手动选择（软路由）；
+     不进 ALL·延迟最低自动测速组。
      节点已存在时不重复写 proxies，只把地区组引用从旧地区移到新地区（移动而非叠加，幂等）。 */
   var existingProxyNames = {};
   det.proxies.forEach(function(p){ if(p && p.name) existingProxyNames[p.name]=true; });
@@ -1579,12 +1910,12 @@ function applyChanges(originalText, subs, statics, lan, opts, singles){
   statics.forEach(function(n){
     var region = n.region || "其它";
     var isNew = !existingProxyNames[n.name];
-    var target = regionTargetGroup(region, det.groupNames);
-    /* 先清理它在其它地区组/ALL·其它地区里的旧引用，再按新地区写入 */
+    var target = regionTargetGroup(region, effectiveGroupNames);
+    /* 先清理它在其它地区组里的旧引用，再按新地区写入（移动而非叠加） */
     var movedFrom = [];
     ALL_REGION_GROUPS.forEach(function(g){
       if(g===target.group) return;
-      if(det.groupNames.indexOf(g)<0) return;
+      if(effectiveGroupNames.indexOf(g)<0) return;
       if(removeNodeFromGroup(lines, g, n.name)>0) movedFrom.push(g);
     });
     if(isNew)
@@ -1629,12 +1960,43 @@ function applyChanges(originalText, subs, statics, lan, opts, singles){
     toInsert.forEach(function(n){ takenNames[n.name]=true; });
     var existingByName = {};
     det.proxies.forEach(function(p){ if(p && p.name) existingByName[p.name]=p; });
+    /* 单节点入组：总模式/业务组锚点（手机）或 🚀 手动选择（软路由）+ 对应地区组
+       （其它：手机 ALL·其它地区 / 软路由 🌍 其它地区）；先清旧地区组引用，移动不叠加 */
+    function joinSingleRefs(n){
+      var target = regionTargetGroup(n.region, effectiveGroupNames);
+      var movedFrom = [];
+      ALL_REGION_GROUPS.forEach(function(g){
+        if(g===target.group || effectiveGroupNames.indexOf(g)<0) return;
+        if(removeNodeFromGroup(lines, g, n.name)>0) movedFrom.push(g);
+      });
+      var joined = [], already = [];
+      function join(result, label){
+        if(result===true) joined.push(label);
+        else if(result==="exists") already.push(label);
+      }
+      join(addNodeToGroup(lines, "总模式", n.name), "总模式");
+      join(addNodeToAnchor(lines, "proxy_groups", n.name), "业务组锚点 proxy_groups");
+      join(addNodeToGroup(lines, "🚀 手动选择", n.name), "🚀 手动选择");
+      if(target.group)
+        join(addNodeToGroup(lines, target.group, n.name),
+          target.group+(target.fallback ? "（无"+n.region+"地区组）" : ""));
+      return {joined:joined, already:already, movedFrom:movedFrom};
+    }
     var singleInsert = [];
     singles.forEach(function(n){
       var exist = existingByName[n.name];
       if(exist && String(exist.server||"")===String(n.server) && String(exist.port||"")===String(n.port)
          && String(exist.type||"")===String(n.protocol)){
-        skipped.push("单节点「"+n.name+"」("+n.protocol+") 已存在于 proxies，未重复添加");
+        /* 已写入的单节点不重复写 proxies，但补齐/移动组引用
+           （如旧版软路由只有手动选择、这次补了 🌍 其它地区组） */
+        var ref = joinSingleRefs(n);
+        if(ref.joined.length || ref.movedFrom.length)
+          changes.push("单节点「"+n.name+"」("+n.protocol+") 已存在于 proxies，未重复添加"
+            +(ref.movedFrom.length?("，已从 "+ref.movedFrom.join("、")+" 移出"):"")
+            +(ref.joined.length?("，并加入 "+ref.joined.join("、")):"")
+            +"（未加入 ALL·延迟最低自动测速组）");
+        else
+          skipped.push("单节点「"+n.name+"」("+n.protocol+") 已存在于 proxies，未重复添加");
         return;
       }
       var finalName = n.name;
@@ -1653,36 +2015,22 @@ function applyChanges(originalText, subs, statics, lan, opts, singles){
     });
     if(singleInsert.length){
       insertStaticNodes(lines, singleInsert, changes);
-      var regionGroupMap = REGION_GROUP_MAP;
       singleInsert.forEach(function(n){
         changes.push("单节点「"+n.name+"」("+n.protocol+") 已写入 proxies");
-        var joined = [];
-        if(addNodeToGroup(lines, "总模式", n.name)===true) joined.push("总模式");
-        if(addNodeToAnchor(lines, "proxy_groups", n.name)===true) joined.push("业务组锚点 proxy_groups");
-        if(addNodeToGroup(lines, "🚀 手动选择", n.name)===true) joined.push("🚀 手动选择");
-        var regionJoined = null;
-        if(n.region==="其它"){
-          if(addNodeToGroup(lines, "ALL·其它地区", n.name)===true) regionJoined = "ALL·其它地区";
-        }else{
-          var candidates = regionGroupMap[n.region] || [];
-          for(var ci=0; ci<candidates.length; ci++){
-            if(det.groupNames.indexOf(candidates[ci])>=0){
-              if(addNodeToGroup(lines, candidates[ci], n.name)===true) regionJoined = candidates[ci];
-              break;
-            }
-          }
-          if(!regionJoined && det.groupNames.indexOf("ALL·其它地区")>=0
-             && addNodeToGroup(lines, "ALL·其它地区", n.name)===true)
-            regionJoined = "ALL·其它地区（无"+n.region+"地区组）";
-        }
-        if(regionJoined) joined.push(regionJoined);
-        if(joined.length)
-          changes.push("「"+n.name+"」已加入 "+joined.join("、")+"（未加入 ALL·延迟最低自动测速组）");
+        var ref = joinSingleRefs(n);
+        if(ref.joined.length)
+          changes.push("「"+n.name+"」已加入 "+ref.joined.join("、")+"（未加入 ALL·延迟最低自动测速组）");
         else
           skipped.push("未找到可手动选择的策略组结构，「"+n.name+"」只写入了 proxies，请手动加入策略组");
       });
     }
   }
+
+  /* --- 地区组显式节点过滤豁免（exclude-filter 误杀修复，手机/软路由同理）---
+     静态/单节点已按地区写入各组 proxies 后统一重算：名字含地区词的显式
+     节点（如 JP-US-Relay 选其它地区）给 exclude-filter 加精确名豁免，
+     否则客户端里该组看不到它；改地区/删节点后旧豁免自动移除。 */
+  syncRegionGroupExemptions(lines, changes, skipped);
 
   /* --- 内网与群晖直连 --- */
   var allNames = {};
@@ -1845,10 +2193,10 @@ function runChecks(text, subs, statics, lan, label, opts){
     else if(subs.some(function(s){return s.url;}))
       add("pass", "订阅链接逐字写入", "文件中的 url 与输入完全一致，未改动任何字符。");
   }
-  /* 与原文清单比对（共享区） */
-  var origMismatch = compareOrigLinks(subs);
+  /* 与本页原文清单比对 */
+  var origMismatch = opts.target ? compareOrigLinks(opts.target, subs) : null;
   if(origMismatch && origMismatch.length)
-    add("fail", "订阅链接与原文清单不一致（疑似抄错）", origMismatch.join("；")+"。详见共享区「链接原文比对」的高亮差异。");
+    add("fail", "订阅链接与原文清单不一致（疑似抄错）", origMismatch.join("；")+"。详见本页「订阅」里「链接原文比对」的高亮差异。");
   else if(origMismatch)
     add("pass", "订阅链接与原文清单逐字一致", "端口、路径均未抄错。");
 
@@ -1988,25 +2336,49 @@ function runChecks(text, subs, statics, lan, label, opts){
         +"，不计入地区组命中。");
   }
 
-  /* 地区组筛选模拟 */
-  var regionGroups = det.groups.filter(function(g){ return g && g.name && isRegionGroup(g.name) && g.filter; });
+  /* 地区组筛选模拟（🌍 其它地区 / ALL·其它地区 一并进地区表）。
+     按 Mihomo 真实语义：订阅节点过 filter + exclude-filter；显式写进
+     proxies 的静态节点只认显式引用、不过 filter，但 exclude-filter
+     连显式节点一起过滤——名字含地区词的显式节点没加豁免时客户端里
+     看不到，模拟必须如实扣掉并警告，不能误报命中。 */
+  var regionGroups = det.groups.filter(function(g){
+    return g && g.name && (isRegionGroup(g.name) || g.name===OC_OTHER_GROUP || g.name===PHONE_OTHER_GROUP)
+      && (g.filter || g["exclude-filter"]); });
   var tableRows = [];
   regionGroups.forEach(function(g){
-    var re, exRe = null;
-    try{
-      re = toJsRegExp(g.filter);
-      if(g["exclude-filter"]) exRe = toJsRegExp(g["exclude-filter"]);
-    }catch(e){
+    var simulatable = true;
+    [g.filter, g["exclude-filter"]].forEach(function(pat){
+      if(pat==null) return;
+      String(pat).split("`").forEach(function(part){
+        try{ toJsRegExp(part); }catch(e){ simulatable = false; }
+      });
+    });
+    if(!simulatable){
       tableRows.push({group:g.name, hits:"无法模拟", note:"filter 含 JS 不支持的写法"});
-      add("warn", "地区组「"+g.name+"」filter 无法模拟", String(g.filter));
+      add("warn", "地区组「"+g.name+"」filter 无法模拟",
+        String(g.filter||"")+(g["exclude-filter"]?(" / exclude-filter: "+g["exclude-filter"]):""));
       return;
     }
-    var hits = [], hitsByName = {};
+    var includeAll = !!(g["include-all"] || g["include-all-proxies"]);
+    var hits = [], hitsByName = {}, filteredExplicit = [];
+    function countStatic(name){
+      if(groupExcludeMatches(g, name)===true
+         || (includeAll && groupFilterMatches(g, name)===false)){
+        if(filteredExplicit.indexOf(name)<0) filteredExplicit.push(name);
+        return;
+      }
+      if(!hitsByName[name]){
+        hitsByName[name] = true;
+        hits.push({name:name, static:true});
+      }
+    }
     pool.forEach(function(p){
-      var explicitHere = !!(p.static && p.explicitGroups && p.explicitGroups.indexOf(g.name)>=0);
-      var explicitElsewhere = !!(p.static && p.explicitGroups && p.explicitGroups.length && !explicitHere);
-      var filterHit = !explicitElsewhere && re.test(p.name) && !(exRe && exRe.test(p.name));
-      if((explicitHere || filterHit) && !hitsByName[p.name]){
+      if(p.static){
+        if(p.explicitGroups && p.explicitGroups.indexOf(g.name)>=0) countStatic(p.name);
+        return;
+      }
+      if(groupFilterMatches(g, p.name)===true && groupExcludeMatches(g, p.name)!==true
+         && !hitsByName[p.name]){
         hitsByName[p.name] = true;
         hits.push(p);
       }
@@ -2014,17 +2386,25 @@ function runChecks(text, subs, statics, lan, label, opts){
     /* 显式引用在本组的静态节点即使与订阅节点重名未进池，也要计入 */
     det.proxies.forEach(function(p){
       if(!p || !p.name || isSystemProxy(p) || hitsByName[p.name]) return;
-      if(Array.isArray(g.proxies) && g.proxies.indexOf(p.name)>=0){
-        hitsByName[p.name] = true;
-        hits.push({name:p.name, static:true});
-      }
+      if(Array.isArray(g.proxies) && g.proxies.indexOf(p.name)>=0) countStatic(p.name);
     });
+    if(filteredExplicit.length)
+      add("warn", "显式节点在「"+g.name+"」会被过滤掉（客户端看不到）",
+        filteredExplicit.join("、")+" 已写进该组 proxies，但 Mihomo 的 exclude-filter 连显式节点一起过滤，"
+        +"名字命中地区词就被排除（手动选择里能看到、该组里没有）。点「应用并检查」会自动给 exclude-filter "
+        +"加精确全名豁免，订阅节点过滤不受影响。");
     var staticHits = hits.filter(function(h){ return h.static; }).length;
     tableRows.push({group:g.name, hits:hits.length, staticHits:staticHits,
       note:(hits.length?hits.slice(0,4).map(function(h){return h.name;}).join("、")+(hits.length>4?" …":""):"")
         +(staticHits?("（含静态+"+staticHits+"）"):"")});
     var hasSource = (Array.isArray(g.use) && g.use.length) || (Array.isArray(g.proxies) && g.proxies.length);
-    if(!hasSource)
+    if(g.name===OC_OTHER_GROUP && hits.length===0)
+      /* 行为约定：🌍 其它地区组变空时保留不删，报告警告（删节点/改地区后可能出现） */
+      add("warn", "「"+OC_OTHER_GROUP+"」组为空（保留不删）",
+        "该组当前没有命中节点（订阅未知地区 0 + 静态显式引用未命中）。工具保留该组不自动删除，"
+        +"业务组里的引用也保留；之后添加其它地区内网/单节点或订阅出现未知地区节点时会自动有节点。"
+        +"若确认不再需要，可在 YAML 里手动删该组及各业务组中的引用。");
+    else if(!hasSource)
       add("warn", "地区组「"+g.name+"」没有 use/proxies 来源（空组）", "该组引用的 provider 已被删除或 use 为空，加载时会是空组。删掉过期订阅后出现此警告属预期；需要该地区时重新添加订阅。");
     else if((pool.length || blockedSim) && hits.length===0)
       add("warn", "地区组「"+g.name+"」命中 0 个节点（空组）", "filter："+g.filter+"。没有该地区订阅（或该地区订阅已被删除/节点被屏蔽）时属正常；有订阅却为 0，多半是节点名前缀没带地区字样。");
@@ -2035,6 +2415,24 @@ function runChecks(text, subs, statics, lan, label, opts){
     }).join("、");
     add(tableRows.some(function(r){return r.hits===0;})?"warn":"pass",
       "地区组筛选模拟完成", hitSummary+"。"+poolNote);
+  }
+
+  /* 🌍 其它地区引用完整性：含地区组列表的业务/手动组都应能选到它 */
+  if(det.groupNames.indexOf(OC_OTHER_GROUP)>=0){
+    var refCount = 0, missingRef = [];
+    det.groups.forEach(function(g){
+      if(!g || !g.name || g.name===OC_OTHER_GROUP || !Array.isArray(g.proxies)) return;
+      if(g.proxies.indexOf(OC_OTHER_GROUP)>=0){ refCount++; return; }
+      if(g.proxies.some(function(p){ return OC_REGION_GROUPS.indexOf(p)>=0; }))
+        missingRef.push(g.name);
+    });
+    if(missingRef.length)
+      add("warn", "有含地区组列表的组还没引用「"+OC_OTHER_GROUP+"」",
+        missingRef.slice(0,8).join("、")+(missingRef.length>8?(" 等共 "+missingRef.length+" 个组"):"")
+        +"。在这些组里选不到其它地区节点；有其它地区节点时点「应用并检查」会自动补引用（韩国节点后）。");
+    else if(refCount)
+      add("pass", "「"+OC_OTHER_GROUP+"」引用完整",
+        "已加入 "+refCount+" 处含地区组列表的 proxies，业务/手动组里都能选到其它地区。");
   }
 
   /* 前缀命中目标地区 / 误命中 */
@@ -2055,22 +2453,16 @@ function runChecks(text, subs, statics, lan, label, opts){
       return;
     }
     target.forEach(function(g){
-      try{
-        var re = toJsRegExp(g.filter);
-        var ex = g["exclude-filter"] ? toJsRegExp(g["exclude-filter"]) : null;
-        if(re.test(sample) && !(ex && ex.test(sample)))
-          add("pass", "前缀「"+s.prefix+"」能命中「"+g.name+"」", "示例节点名「"+sample+"」通过 filter。");
-        else
-          add("fail", "前缀「"+s.prefix+"」命中不了「"+g.name+"」", "示例节点名「"+sample+"」被 filter 挡住，该地区组会是空的。把前缀改成含地区字样，如「"+autoPrefix(s.region,s.label)+"」。");
-      }catch(e){ /* 上面已报告无法模拟 */ }
+      var fm = groupFilterMatches(g, sample), em = groupExcludeMatches(g, sample);
+      if(fm===null || em===null) return; /* 上面已报告无法模拟 */
+      if(fm && !em)
+        add("pass", "前缀「"+s.prefix+"」能命中「"+g.name+"」", "示例节点名「"+sample+"」通过 filter。");
+      else
+        add("fail", "前缀「"+s.prefix+"」命中不了「"+g.name+"」", "示例节点名「"+sample+"」被 filter 挡住，该地区组会是空的。把前缀改成含地区字样，如「"+autoPrefix(s.region,s.label)+"」。");
     });
     var mis = regionGroups.filter(function(g){
       if(r.groupRe.test(g.name)) return false;
-      try{
-        var re = toJsRegExp(g.filter);
-        var ex = g["exclude-filter"] ? toJsRegExp(g["exclude-filter"]) : null;
-        return re.test(sample) && !(ex && ex.test(sample));
-      }catch(e){ return false; }
+      return groupFilterMatches(g, sample)===true && groupExcludeMatches(g, sample)!==true;
     });
     if(mis.length)
       add("warn", "前缀「"+s.prefix+"」还会误命中其它地区组", mis.map(function(g){return g.name;}).join("、")+"。节点会同时出现在这些组里，检查前缀是否含其它地区字样。");
@@ -2114,6 +2506,17 @@ function runChecks(text, subs, statics, lan, label, opts){
   else if(providerNames.length) add("pass", "策略组 use 引用完整", "use 引用的 provider 都存在。");
   if(emptyGroups.length) add("warn", "有策略组既无 proxies 也无 use", emptyGroups.join("、")+"，这些组加载时会是空的。");
 
+  /* 显式节点在某地区组是否会被 exclude-filter 过滤掉（客户端看不到） */
+  var groupByName = {};
+  det.groups.forEach(function(g){ if(g && g.name) groupByName[g.name] = g; });
+  function explicitFilteredIn(groupName, nodeName){
+    var g = groupByName[groupName];
+    if(!g) return false;
+    if(groupExcludeMatches(g, nodeName)===true) return true;
+    return !!((g["include-all"] || g["include-all-proxies"])
+      && groupFilterMatches(g, nodeName)===false);
+  }
+
   /* 静态节点不在自动测速组 */
   var autoGroups = det.groups.filter(function(g){
     return g && (g.type==="url-test"||g.type==="fallback"||g.type==="load-balance")
@@ -2127,7 +2530,12 @@ function runChecks(text, subs, statics, lan, label, opts){
     var inAuto = autoGroups.filter(function(g){ return Array.isArray(g.proxies) && g.proxies.indexOf(n.name)>=0; });
     if(inAuto.length) add("warn", "内网节点「"+n.name+"」在自动测速组里", inAuto.map(function(g){return g.name;}).join("、")+"。在外网时它测速必然失败，可能拖慢自动选择。");
     else if(proxyNameSet[n.name]){
-      if(target.group && actualRegionGroups.indexOf(target.group)>=0){
+      if(target.group && actualRegionGroups.indexOf(target.group)>=0
+         && explicitFilteredIn(target.group, n.name)){
+        add("warn", "内网节点「"+n.name+"」在 "+target.group+" 里会被过滤掉",
+          "地区归类："+region+"，引用已写入 "+target.group+"，但该组 exclude-filter 连显式节点一起过滤，"
+          +"名字命中地区词时客户端里看不到。点「应用并检查」会自动加精确全名豁免。");
+      }else if(target.group && actualRegionGroups.indexOf(target.group)>=0){
         add("pass", "内网节点「"+n.name+"」已在配置中",
           "地区归类："+region+(target.fallback
             ? "，当前配置无"+region+"地区组，已归入 "+target.group
@@ -2137,6 +2545,10 @@ function runChecks(text, subs, statics, lan, label, opts){
         add("warn", "内网节点「"+n.name+"」地区为"+region+"，但不在 "+target.group,
           "当前地区组引用："+(actualRegionGroups.length?actualRegionGroups.join("、"):"无")
           +"。点「应用并检查」会把引用移动到 "+target.group+"，不重复添加节点。");
+      }else if(region==="其它" && isOC){
+        add("warn", "内网节点「"+n.name+"」地区为其它，但配置里还没有「"+OC_OTHER_GROUP+"」组",
+          "OpenClash 原版没有其它地区组，该节点目前只能在 🚀 手动选择里出现。"
+          +"点「应用并检查」会自动补齐 🌍 其它地区组并把该节点加入，与手机 ALL·其它地区对齐。");
       }else if(region==="其它"){
         add("pass", "内网节点「"+n.name+"」已在配置中",
           "地区归类：其它；未加入 ALL·延迟最低自动测速组，手动选择可用。");
@@ -2166,8 +2578,14 @@ function runChecks(text, subs, statics, lan, label, opts){
           return x===n.name || String(x).indexOf(n.name)===0;
         });
       });
+      var filteredIn = (explicitRegionGroupsByName[n.name] || [])
+        .filter(function(gn){ return explicitFilteredIn(gn, n.name); });
       if(inAuto2.length)
         add("warn", "单节点「"+n.name+"」在自动测速组里", inAuto2.map(function(g){return g.name;}).join("、")+"。零散节点可能拖慢自动选择，建议移出。");
+      else if(filteredIn.length)
+        add("warn", "单节点「"+n.name+"」在 "+filteredIn.join("、")+" 里会被过滤掉",
+          "地区："+n.region+"，引用已写入地区组，但 exclude-filter 连显式节点一起过滤，名字含地区词时客户端里该组看不到它"
+          +"（手动选择里能看到）。点「应用并检查」会自动加精确全名豁免。");
       else
         add("pass", "单节点「"+n.name+"」("+n.protocol+") 已在配置中", "地区："+n.region+"；未加入自动测速组，可在手动/地区组选择。");
     }
@@ -2317,7 +2735,8 @@ function renderReport(result, label, targetKey){
 
 /* ============ 界面行构建 ============ */
 var subSeq = 0;
-function addSubRow(region, label){
+function addSubRow(k, region, label){
+  var short = k==="phone" ? "手机" : "软路由";
   subSeq++;
   var el = document.createElement("div");
   el.className = "entry";
@@ -2336,7 +2755,7 @@ function addSubRow(region, label){
     +'<details><summary>节点名列表（可选，精确模拟筛选）</summary>'
     +'<label class="f">一行一个节点原名（不含前缀）。从订阅内容里复制 name 即可；不填则用示例名模拟命中。</label>'
     +'<textarea class="sub-nodes mono" rows="4" placeholder="vless-reality&#10;vmess-ws&#10;hysteria2" spellcheck="false"></textarea></details>';
-  $("subRows").appendChild(el);
+  $(k+"-subRows").appendChild(el);
   var regionEl = el.querySelector(".sub-region");
   var labelEl = el.querySelector(".sub-label");
   var prefixEl = el.querySelector(".sub-prefix");
@@ -2352,19 +2771,20 @@ function addSubRow(region, label){
     var url = el.querySelector(".sub-url").value.trim();
     if(!url){ el.remove(); updateBadges(); return; }
     showConfirm({
-      title:"删除这条共享订阅行？",
+      title:"删除这条订阅行？",
       bodyHtml:"<p><b>"+esc(regionEl.value+(labelEl.value.trim()?"·"+labelEl.value.trim():""))+"</b>（"+esc(maskedUrl(url))+"）</p>"
-        +"<ul><li>只删除「节点来源」里的这一行，之后应用时不再带入。</li>"
-        +"<li><b>不会</b>删除已经应用到手机/软路由配置里的 provider；已写入的请到对应页签「节点管理」删除。</li>"
+        +"<ul><li>只删除「"+short+"」页里的这一行，之后应用时不再带入，不影响另一个菜单。</li>"
+        +"<li><b>不会</b>删除已经应用到本配置里的 provider；已写入的请到本页下方「节点管理」删除。</li>"
         +"<li>原文比对清单里相同链接的一行会同步移除，避免顺序错位误报。</li></ul>",
       confirmText:"删除订阅行",
-      onConfirm:function(){ removeOrigLink(url); el.remove(); updateBadges(); }
+      onConfirm:function(){ removeOrigLink(k, url); el.remove(); updateBadges(); }
     });
   });
   el.querySelector(".sub-fetch").addEventListener("click", function(){ fetchTest(el); });
 }
 var STATIC_REGIONS = ["其它","日本","美国","香港","台湾","新加坡","韩国"];
-function addStaticRow(name, type, server, port, udp, region){
+function addStaticRow(k, name, type, server, port, udp, region){
+  var short = k==="phone" ? "手机" : "软路由";
   region = STATIC_REGIONS.indexOf(region)>=0 ? region : "其它";
   var el = document.createElement("div");
   el.className = "entry";
@@ -2385,16 +2805,16 @@ function addStaticRow(name, type, server, port, udp, region){
     +'<div class="hint">选美国等地区后，应用时进对应地区组；改地区后重新应用会自动移动引用。</div></div>'
     +'</div>'
     +'<div class="toggles"><label><input type="checkbox" class="st-udp"'+(udp?" checked":"")+'>UDP（udp: true）</label></div>';
-  $("staticRows").appendChild(el);
+  $(k+"-staticRows").appendChild(el);
   el.querySelector(".st-del").addEventListener("click", function(){
     var name = el.querySelector(".st-name").value.trim();
     var server = el.querySelector(".st-server").value.trim();
     if(!name && !server){ el.remove(); return; }
     showConfirm({
-      title:"删除这个共享内网节点行？",
+      title:"删除这个内网节点行？",
       bodyHtml:"<p><b>"+esc(name||"未命名节点")+"</b>（"+esc(server)+":"+esc(el.querySelector(".st-port").value.trim())+"）</p>"
-        +"<ul><li>只删除「节点来源」里的这一行，之后应用时不再带入。</li>"
-        +"<li><b>不会</b>删除已经写入手机/软路由配置的静态节点；已写入的请到对应页签「节点管理」删除。</li></ul>",
+        +"<ul><li>只删除「"+short+"」页里的这一行，之后应用时不再带入，不影响另一个菜单。</li>"
+        +"<li><b>不会</b>删除已经写入本配置的静态节点；已写入的请到本页下方「节点管理」删除。</li></ul>",
       confirmText:"删除节点行",
       onConfirm:function(){ el.remove(); }
     });
@@ -2635,14 +3055,14 @@ var OPENCLASH = [
 ""].join("\n");
 
 /* ============ 链接原文比对 ============ */
-function readOrigLinks(){
-  var el = document.getElementById("origLinks");
+function readOrigLinks(k){
+  var el = document.getElementById(k+"-origLinks");
   if(!el || !el.value) return [];
   return el.value.split("\n").map(function(s){ return s.trim(); }).filter(Boolean);
 }
-/* 删除共享订阅行时同步移除原文清单中相同链接的一行，保持逐字比对顺序对齐 */
-function removeOrigLink(url){
-  var el = document.getElementById("origLinks");
+/* 删除订阅行时同步移除本页原文清单中相同链接的一行，保持逐字比对顺序对齐 */
+function removeOrigLink(k, url){
+  var el = document.getElementById(k+"-origLinks");
   if(!el || !el.value || !url) return;
   var lines = el.value.split("\n");
   for(var i=0;i<lines.length;i++){
@@ -2651,8 +3071,8 @@ function removeOrigLink(url){
   el.value = lines.join("\n");
 }
 /* 返回 null=未填原文清单；[]=全部一致；[..]=不一致说明 */
-function compareOrigLinks(subs){
-  var orig = readOrigLinks();
+function compareOrigLinks(k, subs){
+  var orig = readOrigLinks(k);
   if(!orig.length) return null;
   var filled = subs.filter(function(s){ return s.url; });
   var problems = [];
@@ -2674,10 +3094,10 @@ function diffHtml(a, b){
   }
   return {pos:d+1, aHtml:mark(a), bHtml:mark(b)};
 }
-function doCompare(){
-  var subs = readSubRows().filter(function(s){ return s.url; });
-  var orig = readOrigLinks();
-  var box = $("compareResult");
+function doCompare(k){
+  var subs = readSubRows(k).filter(function(s){ return s.url; });
+  var orig = readOrigLinks(k);
+  var box = $(k+"-compareResult");
   if(!orig.length){ box.innerHTML = '<p class="hint">先把原始链接清单粘贴到上方文本框。</p>'; return; }
   if(!subs.length){ box.innerHTML = '<p class="hint">上方订阅行还没有填链接。</p>'; return; }
   var html = "";
@@ -2729,26 +3149,26 @@ var TARGETS = {
           filename:"OpenClash-软路由配置.yaml"}
 };
 var targetState = {
-  phone:{resultText:"", resultSourceText:"", counts:null},
-  router:{resultText:"", resultSourceText:"", counts:null}
+  phone:{resultText:"", resultSourceText:"", counts:null, appliedSnapshot:""},
+  router:{resultText:"", resultSourceText:"", counts:null, appliedSnapshot:""}
 };
+/* 每页的下载流程（buildTarget 注册，底部栏直接调用） */
+var exportDownload = {};
 
 function buildTarget(t){
   var k = t.key;
+  var short = k==="phone" ? "手机" : "软路由";
+  var other = k==="phone" ? "软路由" : "手机";
+  var lanDomainsDefault = "familyds.com\nsynology.me\nquickconnect.to\ndirect.quickconnect.to\nlan\nlocal";
   $( "target-"+k ).innerHTML =
-  '<section class="card" id="card-'+k+'">'
-  + '<div class="step-head"><h2>'+t.title+'</h2></div>'
-  + '<p class="step-desc">导入已有 YAML，或载入原版模板从零开始；然后把「节点来源」页签填好的共享节点应用进来。节点过期时到「节点管理」删除/屏蔽。'
+  '<p class="lede" style="margin-top:2px">这一页只管<b>'+short+'</b>文件：配置文件、添加/删除订阅、单个节点、内网节点、删除/屏蔽过期节点、检查、导出都在本页完成，<b>不影响「'+other+'」菜单里的文件</b>。'
   + (k==="router" ? "软路由文件不写 mode/DNS/TUN（LuCI 管理），直连只加 rules，目标 🎯 全球直连。" : "手机配置会同步 fake-ip-filter、sniffer、网关与 TUN 排除。")
   + '</p>'
-  + '<div data-subgroup="'+k+'">'
-  + '<nav class="subtabs" aria-label="'+t.title+'分段">'
-  + '<button type="button" data-pane="import" class="active">导入</button>'
-  + '<button type="button" data-pane="manage">节点管理</button>'
-  + '<button type="button" data-pane="report">检查报告</button>'
-  + '<button type="button" data-pane="export">预览导出</button>'
-  + '</nav>'
-  + '<div class="subpane" id="'+k+'-pane-import">'
+
+  /* 1 配置文件 */
+  + '<section class="card" id="'+k+'-sec-config">'
+  + '<div class="step-head"><span class="step-num">1</span><h2>'+t.title+' · 配置文件</h2></div>'
+  + '<p class="step-desc">导入已有 YAML，或载入原版模板从零开始；然后在本页下方填订阅，点「应用并检查」。</p>'
   + '<div class="drop" id="'+k+'-drop">点这里选择 .yaml 文件，或把文件拖进来<br><span style="font-size:12.5px">文件只在本页读取</span></div>'
   + '<input type="file" id="'+k+'-file" accept=".yaml,.yml,.txt" hidden>'
   + '<label class="f" for="'+k+'-input">YAML 原文</label>'
@@ -2756,21 +3176,95 @@ function buildTarget(t){
   + '<div class="row-btns"><button type="button" class="small" id="'+k+'-tpl">载入 '+t.tplName+' 原版模板</button></div>'
   + '<div class="chips" id="'+k+'-chips"></div>'
   + '<div class="toggles" style="margin-top:12px">'
-  + '<label><input type="checkbox" id="'+k+'-opt-subs" checked>应用订阅节点</label>'
-  + '<label><input type="checkbox" id="'+k+'-opt-statics" checked>应用内网静态节点</label>'
+  + '<label><input type="checkbox" id="'+k+'-opt-subs" checked>应用订阅</label>'
   + '<label><input type="checkbox" id="'+k+'-opt-singles" checked>应用单个节点链接</label>'
-  + '<label><input type="checkbox" id="'+k+'-opt-lan" checked>应用内网与群晖直连</label>'
+  + '<label><input type="checkbox" id="'+k+'-opt-statics" checked>应用内网节点</label>'
+  + '<label><input type="checkbox" id="'+k+'-opt-lan" checked>应用直连规则</label>'
   + '</div>'
   + '<div class="row-btns">'
-  + '<button type="button" class="primary" id="'+k+'-apply">应用共享节点并检查</button>'
+  + '<button type="button" class="primary" id="'+k+'-apply">应用并检查</button>'
   + '<button type="button" id="'+k+'-check">仅检查原文</button>'
+  + '<button type="button" class="danger" id="'+k+'-clear">清空本页</button>'
+  + '</div></section>'
+
+  /* 2 订阅 */
+  + '<section class="card" id="'+k+'-sec-subs">'
+  + '<div class="step-head"><span class="step-num">2</span><h2>订阅（添加 / 删除）</h2></div>'
+  + '<p class="step-desc">在这里添加'+short+'的订阅：优先填入模板已有的 provider 槽位（占位链接），槽位不够时自动新增 provider 并同步加入 use 列表。节点名前缀写进 <span class="mono">override.additional-prefix</span>——节点原名常没有地区字样，不加前缀地区组 filter 筛选不到。每条订阅可点「拉取测试」验证可达并自动填节点名。删除订阅行点行右上角「删除」；已经应用写入配置的整条订阅，到下方「5 节点管理」删除。</p>'
+  + '<div id="'+k+'-subRows"></div>'
+  + '<button type="button" class="small" id="'+k+'-addSubBtn">＋ 再加一条订阅</button>'
+  + '<details class="orig-box">'
+  + '<summary>链接原文比对（防抄错端口/路径）</summary>'
+  + '<label class="f" for="'+k+'-origLinks">把原始订阅链接清单粘贴到这里（一行一条，顺序与上方订阅行对应）</label>'
+  + '<textarea id="'+k+'-origLinks" class="mono" rows="4" placeholder="http://…/clmi.yaml&#10;http://…/clmi.yaml" spellcheck="false"></textarea>'
+  + '<div class="row-btns"><button type="button" class="small" id="'+k+'-compareBtn">逐字比对</button></div>'
+  + '<div id="'+k+'-compareResult"></div>'
+  + '</details>'
+  + '</section>'
+
+  /* 3 单个节点 */
+  + '<section class="card" id="'+k+'-sec-singles">'
+  + '<div class="step-head"><span class="step-num">3</span><h2>单个节点链接</h2></div>'
+  + '<p class="step-desc">零散的单节点分享链接粘贴到这里，一行一条，只写入'+short+'文件。支持 <span class="mono">vless://</span>、<span class="mono">vmess://</span>、<span class="mono">hysteria2://</span>（含 <span class="mono">hy2://</span>）、<span class="mono">tuic://</span>、<span class="mono">anytls://</span>，顺带 <span class="mono">ss://</span> 与 <span class="mono">trojan://</span>。'
+  + (k==="phone"
+      ? '解析后转成 Mihomo 静态节点写入 proxies，进总模式/业务组/对应地区组（其它地区进 ALL·其它地区）；<b>不进 ALL·延迟最低自动测速组</b>。名字含 JP/US/HK 等地区词选其它地区也不会丢：应用时自动给该组 exclude-filter 加精确名豁免。'
+      : '解析后转成 Mihomo 静态节点写入 proxies，进 🚀 手动选择/对应地区组（其它地区进 🌍 其它地区，原版没有该组时应用时自动补齐）；<b>不进自动测速组</b>。名字含 JP/US/HK 等地区词选其它地区也不会丢：应用时自动给该组 exclude-filter 加精确名豁免。')
+  + '纯本地解析、不上传不保存，预览里凭据打码，刷新即清空。</p>'
+  + '<label class="f" for="'+k+'-singleLinks">单个节点分享链接（一行一条）</label>'
+  + '<textarea id="'+k+'-singleLinks" class="mono" rows="6" spellcheck="false" placeholder="vless://&lt;uuid&gt;@example.com:443?security=reality&amp;pbk=…#日本节点&#10;vmess://…&#10;hysteria2://…#香港节点"></textarea>'
+  + '<div class="toggles">'
+  + '<label><input type="checkbox" id="'+k+'-optSinglePrefix" checked>统一加地区前缀（如 🇺🇸 美国 …，保证进地区组）</label>'
+  + '</div>'
+  + '<div class="row-btns">'
+  + '<button type="button" class="primary" id="'+k+'-parseSinglesBtn">解析预览</button>'
+  + '<button type="button" class="danger" id="'+k+'-clearSinglesBtn">清空链接</button>'
+  + '</div>'
+  + '<p class="hint">不点解析直接应用也可以，应用时会自动解析。<b>添加后要点「应用并检查」才写入文件</b>；如果添加后直接点下载/复制，工具会先提醒并可一键应用再导出，不会把没写入节点的旧文件发给你。解析失败只影响该行并标红，不影响订阅、删除、导出等其它功能。不填单个节点时，生成结果与之前完全一致。</p>'
+  + '<div id="'+k+'-singlePreview" style="margin-top:14px"></div>'
+  + '</section>'
+
+  /* 4 内网节点与直连 */
+  + '<section class="card" id="'+k+'-sec-lan">'
+  + '<div class="step-head"><span class="step-num">4</span><h2>内网节点与直连</h2></div>'
+  + '<p class="step-desc">'
+  + (k==="phone"
+      ? '内网节点按出口地区归类：选美国等地区进对应地区组，同时保留总模式/业务组；选「其它」进 ALL·其它地区。韩国在 Surfing 没有对应组，进 ALL·其它地区并在报告注明。不加入 ALL·延迟最低自动测速组。改地区后重新应用会自动把引用从旧地区组移到新地区组，不重复添加节点。名称留空的行会被跳过。'
+      : '内网节点按出口地区归类：选美国等地区进对应地区组，同时保留 🚀 手动选择；选「其它」进 🌍 其它地区 + 🚀 手动选择——OpenClash 原版没有其它地区组，应用时会自动补齐（订阅里未知地区节点也会落入）；没有其它地区节点时不建组、输出与原版一致。🌍 其它地区组变空时保留不删，检查报告会警告。不加入自动测速组。改地区后重新应用会自动移动引用，不重复添加节点。名称留空的行会被跳过。')
+  + '</p>'
+  + '<div id="'+k+'-staticRows"></div>'
+  + '<button type="button" class="small" id="'+k+'-addStaticBtn">＋ 再加一个内网节点</button>'
+  + '<h3 class="sub-h">直连规则</h3>'
+  + '<p class="step-desc">直连规则插入 rules 最前面。'
+  + (k==="phone" ? 'fake-ip-filter、sniffer、网关、TUN 排除同步写入手机配置。' : 'OpenClash 的 mode/DNS/TUN 由 LuCI 管理，工具绝不往软路由文件里添加这些字段。')
+  + '</p>'
+  + '<div class="grid">'
+  + '<div><label class="f" for="'+k+'-lanDomains">直连域名后缀（一行一个）</label>'
+  + '<textarea id="'+k+'-lanDomains" class="mono" rows="6" spellcheck="false">'+lanDomainsDefault+'</textarea></div>'
+  + '<div><label class="f" for="'+k+'-lanCidrs">直连 IP 网段（一行一个）</label>'
+  + '<textarea id="'+k+'-lanCidrs" class="mono" rows="3" spellcheck="false">192.168.5.0/24</textarea>'
+  + (k==="phone"
+      ? '<label class="f" for="'+k+'-gateway" style="margin-top:11px">网关 IP（替换 direct-nameserver 里的 192.168.1.1）</label>'
+        + '<input type="text" id="'+k+'-gateway" class="mono" value="192.168.5.2">'
+      : '')
   + '</div></div>'
-  + '<div class="subpane" id="'+k+'-pane-manage" hidden>'
-  + '<h3 class="sub-h" style="margin-top:0">删除 / 屏蔽过期节点</h3>'
-  + '<p class="step-desc"><b>整条订阅过期</b> → 删除 provider（同时清理各组 use 引用）；'
+  + '<div class="toggles">'
+  + '<label><input type="checkbox" id="'+k+'-optRules" checked>插入直连规则（rules 最前面）</label>'
+  + (k==="phone"
+      ? '<label><input type="checkbox" id="'+k+'-optFakeIp" checked>域名加入 dns.fake-ip-filter</label>'
+        + '<label><input type="checkbox" id="'+k+'-optSniffer" checked>域名加入 sniffer.skip-domain</label>'
+        + '<label><input type="checkbox" id="'+k+'-optGateway" checked>替换 direct-nameserver 旧网关</label>'
+        + '<label><input type="checkbox" id="'+k+'-optTun" checked>TUN 加 route-exclude-address 网段</label>'
+      : '')
+  + '</div>'
+  + '</section>'
+
+  /* 5 节点管理 */
+  + '<section class="card" id="'+k+'-sec-manage">'
+  + '<div class="step-head"><span class="step-num">5</span><h2>节点管理（删除 / 屏蔽过期节点）</h2></div>'
+  + '<p class="step-desc"><b>整条订阅过期</b> → 在这里删除 provider（同时清理各组 use 引用）；'
   + '<b>订阅里单个节点过期</b> → 用下方屏蔽关键词（订阅内容在服务器端，本地删不掉，靠 exclude-filter 过滤）；'
   + '<b>静态节点过期</b>（含内网节点与单个节点链接写入的节点）→ 直接删除并清理策略组引用。'
-  + '删除/屏蔽只作用于本配置，不影响另一个配置；结果同步到导入框与预览，导出即为处理后的文件，并自动重新检查。</p>'
+  + '删除/屏蔽只作用于'+short+'文件，不影响「'+other+'」；结果同步到导入框与预览，导出即为处理后的文件，并自动重新检查。</p>'
   + '<div class="msg" id="'+k+'-manage-msg" role="status"></div>'
   + '<div id="'+k+'-manage-list"></div>'
   + '<h3 class="sub-h">屏蔽订阅里的单个节点</h3>'
@@ -2781,18 +3275,26 @@ function buildTarget(t){
   + '<div class="row-btns"><button type="button" class="primary" id="'+k+'-block-apply">屏蔽这些节点</button>'
   + '<button type="button" id="'+k+'-manage-report">查看检查报告</button></div>'
   + '<div id="'+k+'-block-list"></div>'
-  + '</div>'
-  + '<div class="subpane" id="'+k+'-pane-report" hidden>'
-  + '<h3 class="sub-h" style="margin-top:0">检查报告</h3><div id="'+k+'-report"><p class="empty">还没有检查结果。</p></div>'
+  + '</section>'
+
+  /* 6 检查报告 */
+  + '<section class="card" id="'+k+'-sec-report">'
+  + '<div class="step-head"><span class="step-num">6</span><h2>检查报告</h2></div>'
+  + '<div id="'+k+'-report"><p class="empty">还没有检查结果。载入模板/原文、填好订阅后，点底部「应用并检查」。</p></div>'
   + '<h3 class="sub-h">改动清单与未改动确认</h3><div id="'+k+'-changes"><p class="empty">应用后这里会列出本次改动，以及 mode / tun / 槽位名等未改动确认。</p></div>'
-  + '</div>'
-  + '<div class="subpane" id="'+k+'-pane-export" hidden>'
+  + '</section>'
+
+  /* 7 预览导出 */
+  + '<section class="card" id="'+k+'-sec-export">'
+  + '<div class="step-head"><span class="step-num">7</span><h2>预览导出</h2></div>'
   + '<label class="f" for="'+k+'-preview">修改后的 YAML 预览（下载名：'+t.filename+'）</label>'
   + '<textarea id="'+k+'-preview" class="mono preview" rows="12" readonly placeholder="应用并检查后生成…" spellcheck="false"></textarea>'
+  + '<p class="hint" id="'+k+'-exportHint"></p>'
   + '<div class="row-btns">'
   + '<button type="button" id="'+k+'-copy" disabled>复制 YAML</button>'
   + '<button type="button" id="'+k+'-download" disabled>下载 '+t.filename+'</button>'
-  + '</div></div></div></section>';
+  + '<button type="button" id="'+k+'-saveas" disabled>选择位置保存</button>'
+  + '</div></section>';
 
   var drop = $(k+"-drop"), fileInput = $(k+"-file"), input = $(k+"-input");
   drop.addEventListener("click", function(){ fileInput.click(); });
@@ -2802,6 +3304,7 @@ function buildTarget(t){
     reader.onload = function(){
       input.value = String(reader.result||"");
       refreshDetect(k);
+      refreshDirtyUi(k);
       showMsg(t.title+" 已读取文件「"+file.name+"」，内容只在本页处理。", true);
     };
     reader.onerror = function(){ showMsg("文件读取失败，请改用粘贴文本。", false); };
@@ -2821,54 +3324,176 @@ function buildTarget(t){
   $(k+"-tpl").addEventListener("click", function(){
     input.value = t.tpl();
     refreshDetect(k);
-    showMsg(t.tplName+" 原版模板已载入到"+t.title+"。在「节点来源」页签填订阅链接后，回来点底部「应用并检查」。", true);
+    showMsg(t.tplName+" 原版模板已载入。在本页「2 订阅」里填订阅链接后，点底部「应用并检查」。", true);
+    scrollToSection(k, "subs");
   });
   $(k+"-apply").addEventListener("click", function(){ doApplyTarget(k, true); });
   $(k+"-check").addEventListener("click", function(){ doCheckTarget(k, true); });
-  $(k+"-copy").addEventListener("click", function(){
-    var text = targetState[k].resultText;
-    if(!text) return;
-    function done(){ showMsg(t.title+" 的 YAML 已复制。", true); }
-    if(navigator.clipboard && navigator.clipboard.writeText){
-      navigator.clipboard.writeText(text).then(done, function(){
-        $(k+"-preview").select(); document.execCommand("copy"); done();
-      });
-    }else{ $(k+"-preview").select(); document.execCommand("copy"); done(); }
+  $(k+"-clear").addEventListener("click", function(){ clearTarget(k); });
+  $(k+"-addSubBtn").addEventListener("click", function(){ addSubRow(k, "日本", ""); });
+  $(k+"-compareBtn").addEventListener("click", function(){ doCompare(k); });
+  $(k+"-subRows").addEventListener("input", updateBadges);
+  new MutationObserver(updateBadges).observe($(k+"-subRows"), {childList:true});
+  $(k+"-parseSinglesBtn").addEventListener("click", function(){
+    singleStates[k].parsedText = null;
+    ensureSinglesParsed(k);
+    updateBadges();
+    var rows = singleStates[k].rows;
+    var okN = rows.filter(function(r){return r.ok && !r.duplicate;}).length;
+    var failN = rows.filter(function(r){return !r.ok;}).length;
+    if(!rows.length) showMsg("还没有粘贴单个节点链接。", false);
+    else showMsg("解析完成：共 "+rows.length+" 条，可添加 "+okN+" 条"
+      +(failN?("，失败 "+failN+" 条已在预览中标红"):"")+"。确认地区与节点名后，点底部「应用并检查」。", !failN);
   });
-  $(k+"-download").addEventListener("click", function(){
-    var text = targetState[k].resultText;
-    if(!text) return;
-    var counts = targetState[k].counts;
-    if(counts && counts.fail>0){
-      showConfirm({
-        title:"检查报告有 "+counts.fail+" 项失败，仍要下载？",
-        bodyHtml:"<p>"+esc(t.title)+" 的检查未全部通过（失败 "+counts.fail+" 项、警告 "+counts.warn+" 项）。"
-          +"失败项已在检查报告中标红，下载的文件可能无法正常加载或节点不可用。建议先到「检查报告」看清失败原因再下载。</p>",
-        confirmText:"仍要下载",
-        onConfirm:function(){ doDownload(); }
-      });
-      return;
-    }
-    doDownload();
+  $(k+"-clearSinglesBtn").addEventListener("click", function(){
+    $(k+"-singleLinks").value = "";
+    singleStates[k].rows = [];
+    singleStates[k].parsedText = null;
+    renderSinglePreview(k);
+    updateBadges();
+    showMsg("已清空本页单个节点链接。已写入配置的节点不受影响，删除请到下方「5 节点管理」。", true);
+  });
+  $(k+"-optSinglePrefix").addEventListener("change", function(){ renderSinglePreview(k); });
+  $(k+"-singleLinks").addEventListener("input", updateBadges);
+  $(k+"-addStaticBtn").addEventListener("click", function(){ addStaticRow(k, "", "", "", "", false); });
+  $(k+"-copy").addEventListener("click", function(){
+    guardExport(k, "复制", function(){
+      var text = targetState[k].resultText;
+      if(!text) return;
+      function done(){ showMsg(t.title+" 的 YAML 已复制。", true); }
+      if(navigator.clipboard && navigator.clipboard.writeText){
+        navigator.clipboard.writeText(text).then(done, function(){
+          $(k+"-preview").select(); document.execCommand("copy"); done();
+        });
+      }else{ $(k+"-preview").select(); document.execCommand("copy"); done(); }
+    });
+  });
+  function singlesInExportNote(){
+    var nodes = $(k+"-opt-singles").checked ? readSingleNodes(k) : [];
+    return nodes.length
+      ? "文件含单节点 "+nodes.length+" 条："+nodes.map(function(n){ return n.name; }).join("、")+"。"
+      : "";
+  }
+  function startDownload(){
+    guardExport(k, "下载", function(){
+      var text = targetState[k].resultText;
+      if(!text) return;
+      var counts = targetState[k].counts;
+      if(counts && counts.fail>0){
+        showConfirm({
+          title:"检查报告有 "+counts.fail+" 项失败，仍要下载？",
+          bodyHtml:"<p>"+esc(t.title)+" 的检查未全部通过（失败 "+counts.fail+" 项、警告 "+counts.warn+" 项）。"
+            +"失败项已在检查报告中标红，下载的文件可能无法正常加载或节点不可用。建议先到「6 检查报告」看清失败原因再下载。</p>",
+          confirmText:"仍要下载",
+          onConfirm:function(){ doDownload(); }
+        });
+        return;
+      }
+      doDownload();
+    });
+  }
+  /* 底部栏直接调用同一下载流程，不靠模拟点击导出区按钮 */
+  exportDownload[k] = startDownload;
+  $(k+"-download").addEventListener("click", startDownload);
+  $(k+"-saveas").addEventListener("click", function(){
+    guardExport(k, "保存", function(){ doSaveAs(); });
   });
   function doDownload(){
     var text = targetState[k].resultText;
     if(!text) return;
     var blob = new Blob([text], {type:"text/yaml;charset=utf-8"});
+    var url = URL.createObjectURL(blob);
     var a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
+    a.href = url;
     a.download = t.filename;
+    a.style.display = "none";
     document.body.appendChild(a);
     a.click();
-    setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 500);
+    /* 本地 file:// 打开时浏览器可能弹保存位置/拦截确认：Blob 地址保留 60 秒再回收，
+       旧版 500ms 回收会在保存框还没确认时把文件弄丢，Downloads 里自然找不到 */
+    setTimeout(function(){ URL.revokeObjectURL(url); a.remove(); }, 60000);
+    showMsg("已开始下载「"+t.filename+"」。"+singlesInExportNote()
+      +"请到浏览器下载列表（Ctrl+J）和默认下载文件夹确认；若被浏览器拦截或没看到文件，"
+      +"点「选择位置保存」手动选文件夹，或用「复制 YAML」粘贴保存。", true);
+  }
+  function doSaveAs(){
+    var text = targetState[k].resultText;
+    if(!text) return;
+    if(typeof window.showSaveFilePicker !== "function"){
+      showMsg("当前浏览器不支持选择位置保存，已改用普通下载「"+t.filename+"」。", true);
+      doDownload();
+      return;
+    }
+    window.showSaveFilePicker({
+      suggestedName: t.filename,
+      types: [{description:"YAML 配置", accept:{"text/yaml":[".yaml",".yml"]}}]
+    }).then(function(handle){
+      return handle.createWritable().then(function(writable){
+        return writable.write(text).then(function(){ return writable.close(); })
+          .then(function(){ return handle.name; });
+      });
+    }).then(function(savedName){
+      showMsg("已保存「"+savedName+"」到你选择的位置。"+singlesInExportNote(), true);
+    }).catch(function(err){
+      if(err && err.name === "AbortError"){
+        showMsg("已取消保存，没有生成文件。要导出请再点「下载 "+t.filename+"」或「选择位置保存」。", false);
+      }else{
+        showMsg("选择位置保存被浏览器拒绝（"+(err && err.message || err)+"），已改用普通下载。", false);
+        doDownload();
+      }
+    });
   }
   $(k+"-report").addEventListener("click", function(e){
     var btn = e.target.closest ? e.target.closest("[data-fix]") : null;
     if(btn) doFix(k, btn.getAttribute("data-fix"));
   });
   $(k+"-block-apply").addEventListener("click", function(){ doBlockKeywords(k); });
-  $(k+"-manage-report").addEventListener("click", function(){ showTargetPane(k, "report"); });
+  $(k+"-manage-report").addEventListener("click", function(){ scrollToSection(k, "report"); });
+  /* 任意填写变化后刷新「未应用」标记（徽标/底部栏/导出区提示） */
+  ["input","change","click"].forEach(function(ev){
+    $("target-"+k).addEventListener(ev, function(){ refreshDirtyUi(k); });
+  });
   renderNodeManager(k);
+}
+
+/* 清空本页（只清当前菜单，不影响另一个） */
+function clearTarget(k){
+  var short = k==="phone" ? "手机" : "软路由";
+  showConfirm({
+    title:"清空「"+short+"」这一页？",
+    bodyHtml:"<p>将清空本页的 YAML 原文、订阅链接、单个节点链接、原文比对清单与检查结果，<b>不影响另一个菜单</b>。内网节点行与直连规则保留。</p>",
+    confirmText:"清空本页",
+    onConfirm:function(){
+      $(k+"-input").value = "";
+      $(k+"-preview").value = "";
+      targetState[k].resultText = "";
+      targetState[k].resultSourceText = "";
+      targetState[k].appliedSnapshot = "";
+      targetState[k].counts = null;
+      $(k+"-block-input").value = "";
+      $(k+"-manage-msg").className = "msg";
+      $(k+"-manage-msg").textContent = "";
+      $(k+"-copy").disabled = true;
+      $(k+"-download").disabled = true;
+      $(k+"-saveas").disabled = true;
+      $(k+"-report").innerHTML = '<p class="empty">还没有检查结果。载入模板/原文、填好订阅后，点底部「应用并检查」。</p>';
+      $(k+"-changes").innerHTML = '<p class="empty">应用后这里会列出本次改动，以及 mode / tun / 槽位名等未改动确认。</p>';
+      document.querySelectorAll("#"+k+"-subRows .sub-url, #"+k+"-subRows .sub-nodes")
+        .forEach(function(el){ el.value=""; });
+      document.querySelectorAll("#"+k+"-subRows .sub-fetch-status")
+        .forEach(function(el){ el.textContent=""; });
+      $(k+"-singleLinks").value = "";
+      singleStates[k].rows = [];
+      singleStates[k].parsedText = null;
+      renderSinglePreview(k);
+      $(k+"-origLinks").value = "";
+      $(k+"-compareResult").innerHTML = "";
+      refreshDetect(k);
+      refreshDirtyUi(k);
+      showMsg("已清空「"+short+"」这一页的 YAML、订阅链接与单个节点链接。", true);
+      window.scrollTo({top:0, behavior:"smooth"});
+    }
+  });
 }
 
 function refreshDetect(k){
@@ -2896,6 +3521,101 @@ function refreshDetect(k){
   renderNodeManager(k);
 }
 
+/* ============ 未应用改动检测（防导出旧文件） ============
+   应用成功时把当时全部填写快照存下；之后再添加单节点/订阅、改原文等，
+   当前填写与快照不一致即为「有未应用改动」：菜单徽标、底部栏、导出区都会标明，
+   点下载/复制时先提醒并可一键应用再导出，绝不静默导出不含新节点的旧文件。 */
+function inputSnapshot(k){
+  var input = $(k+"-input");
+  if(!input) return "";
+  function chk(id){ var el = $(k+"-"+id); return !!(el && el.checked); }
+  var singleEl = $(k+"-singleLinks");
+  return JSON.stringify({
+    src: input.value,
+    opts: [chk("opt-subs"), chk("opt-singles"), chk("opt-statics"), chk("opt-lan")],
+    subs: readSubRows(k),
+    statics: readStaticRows(k),
+    lan: readLan(k),
+    singleText: singleEl ? singleEl.value : "",
+    singlePrefix: singlePrefixEnabled(k),
+    singleRows: singleStates[k].rows.map(function(r){
+      return [r.name, r.region, r.ok ? 1 : 0, r.duplicate ? 1 : 0];
+    })
+  });
+}
+function hasUnappliedChanges(k){
+  var st = targetState[k];
+  if(!st || !st.resultText) return false;
+  return inputSnapshot(k) !== st.appliedSnapshot;
+}
+function refreshExportHint(k){
+  var hint = $(k+"-exportHint");
+  if(!hint) return;
+  if(!targetState[k].resultText){ hint.textContent = ""; return; }
+  if(hasUnappliedChanges(k)){
+    hint.innerHTML = '<b style="color:var(--warn)">⚠ 有未应用改动：</b>你添加/修改后还没点「应用并检查」，'
+      + '当前预览与下载文件<b>不含</b>这些改动（如刚添加的单节点）。点下载/复制时会先提醒，可一键应用再导出。';
+  }else{
+    hint.innerHTML = '<span style="color:var(--pass)">✓ 预览与当前填写一致</span>，下载/复制即为所见文件。';
+  }
+}
+function refreshDirtyUi(k){
+  updateBadges();
+  refreshExportHint(k);
+  if(k===currentTab) renderBottomBar();
+}
+/* 导出守卫：有未应用改动时先弹窗说明，默认先应用再导出 */
+function guardExport(k, actionLabel, proceed){
+  if(!targetState[k].resultText){
+    if($(k+"-input").value.trim()){
+      showConfirm({
+        title:"还没应用过，先应用再"+actionLabel+"？",
+        bodyHtml:"<p>「"+esc(TARGETS[k].title)+"」还没有生成过文件。点「先应用再"+actionLabel
+          +"」会把当前填写（订阅、单节点、内网节点、直连规则）全部写入并检查，然后自动"+actionLabel+"。</p>",
+        confirmText:"先应用再"+actionLabel,
+        onConfirm:function(){ if(doApplyTarget(k, false)) proceed(); }
+      });
+    }else{
+      showMsg(TARGETS[k].title+" 还没有 YAML：粘贴/上传原文，或载入原版模板，填好后点「应用并检查」。", false);
+      scrollToSection(k, "config");
+    }
+    return;
+  }
+  if(!hasUnappliedChanges(k)){ proceed(); return; }
+  var short = k==="phone" ? "手机" : "软路由";
+  var singlesNote = "";
+  var singleEl = $(k+"-singleLinks");
+  if(singleEl && singleEl.value.trim()){
+    if(!$(k+"-opt-singles").checked){
+      singlesNote = "<li>「3 单个节点链接」里有链接，但顶部「应用单个节点链接」未勾选，应用时也不会写入；要写入请先勾选。</li>";
+    }else{
+      var nodes = readSingleNodes(k);
+      if(nodes.length)
+        singlesNote = "<li>单节点 <b>"+nodes.length+" 条</b>尚未写入文件："
+          + esc(nodes.map(function(n){ return n.name; }).join("、")) + "。</li>";
+    }
+  }
+  showConfirm({
+    title:"有未应用改动，当前文件不含这些内容",
+    bodyHtml:"<p>你在「"+short+"」页添加/修改后，还没点「应用并检查」。现在预览和下载文件里<b>没有</b>这些改动，直接"+actionLabel+"会拿到旧文件。</p><ul>"
+      + singlesNote
+      + "<li>点「先应用再"+actionLabel+"」：把当前填写全部写入、重新检查，然后自动"+actionLabel+"。</li></ul>",
+    confirmText:"先应用再"+actionLabel,
+    checkboxLabel:"仍按旧文件"+actionLabel+"（不含未应用改动）",
+    checkboxChecked:false,
+    onConfirm:function(useOld){
+      if(useOld){ proceed(); return; }
+      if(doApplyTarget(k, false)){
+        var nodes2 = $(k+"-opt-singles").checked ? readSingleNodes(k) : [];
+        showMsg("已先应用当前填写再"+actionLabel
+          + (nodes2.length ? "：单节点 "+nodes2.length+" 条（"
+              + nodes2.map(function(n){ return n.name; }).join("、") + "）已写入导出文件。" : "。"), true);
+        proceed();
+      }
+    }
+  });
+}
+
 function effectiveInputs(k){
   var opts = {
     subs: $(k+"-opt-subs").checked,
@@ -2903,14 +3623,14 @@ function effectiveInputs(k){
     singles: $(k+"-opt-singles").checked,
     lan: $(k+"-opt-lan").checked
   };
-  var singles = opts.singles ? readSingleNodes() : [];
+  var singles = opts.singles ? readSingleNodes(k) : [];
   return {
     opts: opts,
-    subs: opts.subs ? readSubRows() : [],
-    statics: opts.statics ? readStaticRows() : [],
+    subs: opts.subs ? readSubRows(k) : [],
+    statics: opts.statics ? readStaticRows(k) : [],
     singles: singles,
-    singleRows: opts.singles ? singleState.slice() : [],
-    lan: opts.lan ? readLan()
+    singleRows: opts.singles ? singleStates[k].rows.slice() : [],
+    lan: opts.lan ? readLan(k)
       : {domains:[],cidrs:[],gateway:"",optRules:false,optFakeIp:false,optSniffer:false,optGateway:false,optTun:false}
   };
 }
@@ -2918,7 +3638,7 @@ function requireTargetYaml(k){
   var text = $(k+"-input").value;
   if(!text.trim()){
     showMsg(TARGETS[k].title+" 还没有 YAML：粘贴/上传原文，或点「载入 "+TARGETS[k].tplName+" 原版模板」。", false);
-    showTargetPane(k, "import");
+    scrollToSection(k, "config");
     return null;
   }
   hideMsg();
@@ -2930,7 +3650,7 @@ function doCheckTarget(k, scroll){
   renderReport(runChecks(text, inp.subs, inp.statics, inp.lan, "原文检查",
                {target:k, applied:false, singles:inp.singles, singleRows:inp.singleRows}),
                TARGETS[k].title+" · 原文检查报告", k);
-  if(scroll) showTargetPane(k, "report");
+  if(scroll) scrollToSection(k, "report");
   return true;
 }
 function doApplyTarget(k, scroll){
@@ -2942,14 +3662,16 @@ function doApplyTarget(k, scroll){
                  {target:k, applied:false, singles:inp.singles, singleRows:inp.singleRows}),
                  TARGETS[k].title+" · 原文检查报告", k);
     showMsg(TARGETS[k].title+" 原文 YAML 语法有误，未做修改："+applied.error, false);
-    if(scroll) showTargetPane(k, "report");
+    if(scroll) scrollToSection(k, "report");
     return false;
   }
   targetState[k].resultText = applied.text;
   targetState[k].resultSourceText = text;
+  targetState[k].appliedSnapshot = inputSnapshot(k);
   $(k+"-preview").value = applied.text;
   $(k+"-copy").disabled = false;
   $(k+"-download").disabled = false;
+  $(k+"-saveas").disabled = false;
   var html = "";
   if(applied.changes.length){
     html += "<b>本次改动（"+applied.changes.length+" 项）</b><ul class=\"changes\">"
@@ -2968,8 +3690,8 @@ function doApplyTarget(k, scroll){
                {target:k, applied:true, singles:inp.singles, singleRows:inp.singleRows}),
                TARGETS[k].title+" · 修改后检查报告", k);
   renderNodeManager(k);
-  renderBottomBar();
-  if(scroll) showTargetPane(k, "report");
+  refreshDirtyUi(k);
+  if(scroll) scrollToSection(k, "report");
   return true;
 }
 
@@ -3000,7 +3722,7 @@ function doFix(k, action){
   showMsg(action==="fixMode" ? "已把 mode 改回 Rule，正在重新检查。" : "已关闭 TUN（tun.enable=false），正在重新检查。", true);
   if(targetState[k].resultText) doApplyTarget(k, false);
   else doCheckTarget(k, false);
-  showTargetPane(k, "report");
+  scrollToSection(k, "report");
 }
 
 
@@ -3100,7 +3822,7 @@ function renderNodeManager(k){
   if(!listEl || !blockEl) return;
   var scan = scanWorking(k);
   if(scan.empty){
-    listEl.innerHTML = '<p class="empty">还没有配置：先在「导入」载入原版模板或粘贴/上传 YAML，应用后这里会列出已有 provider 与静态节点。</p>';
+    listEl.innerHTML = '<p class="empty">还没有配置：先在上方「1 配置文件」载入原版模板或粘贴/上传 YAML，应用后这里会列出已有 provider 与静态节点。</p>';
     blockEl.innerHTML = "";
     return;
   }
@@ -3203,9 +3925,11 @@ function commitManagement(k, newText, changes, msg){
   targetState[k].resultText = newText;
   targetState[k].resultSourceText = newText;
   $(k+"-input").value = newText;
+  targetState[k].appliedSnapshot = inputSnapshot(k);
   $(k+"-preview").value = newText;
   $(k+"-copy").disabled = false;
   $(k+"-download").disabled = false;
+  $(k+"-saveas").disabled = false;
   refreshDetect(k);
   var box = $(k+"-changes");
   var html = "<b>节点管理改动（"+changes.length+" 项）</b><ul class=\"changes\">"
@@ -3217,21 +3941,20 @@ function commitManagement(k, newText, changes, msg){
                           singles:inp.singles, singleRows:inp.singleRows}),
                TARGETS[k].title+" · 节点管理后检查报告", k);
   renderNodeManager(k);
-  updateBadges();
-  renderBottomBar();
-  manageMsg(k, msg+" 已自动重新检查，页签徽标已更新；导出文件即为处理后的配置。", true);
+  refreshDirtyUi(k);
+  manageMsg(k, msg+" 已自动重新检查，顶部菜单徽标已更新；导出文件即为处理后的配置。", true);
   return true;
 }
-function findSourceSubRow(url){
+function findSourceSubRow(k, url){
   var found = null;
-  document.querySelectorAll("#subRows .entry").forEach(function(el){
+  document.querySelectorAll("#"+k+"-subRows .entry").forEach(function(el){
     if(!found && el.querySelector(".sub-url").value.trim()===url) found = el;
   });
   return found;
 }
-function findSourceStaticRow(name){
+function findSourceStaticRow(k, name){
   var found = null;
-  document.querySelectorAll("#staticRows .entry").forEach(function(el){
+  document.querySelectorAll("#"+k+"-staticRows .entry").forEach(function(el){
     if(!found && el.querySelector(".st-name").value.trim()===name) found = el;
   });
   return found;
@@ -3244,7 +3967,7 @@ function confirmDeleteProvider(k, name){
   var pv = providers[name];
   if(!pv){ manageMsg(k, "provider「"+name+"」已不在当前配置中。", false); renderNodeManager(k); return; }
   var impact = providerImpact(scan.doc, name);
-  var sourceRow = pv.url && !isPlaceholderUrl(pv.url) ? findSourceSubRow(String(pv.url).trim()) : null;
+  var sourceRow = pv.url && !isPlaceholderUrl(pv.url) ? findSourceSubRow(k, String(pv.url).trim()) : null;
   showConfirm({
     title:"删除 provider「"+name+"」？",
     bodyHtml:"<p>链接：<span class=\"mono\">"+esc(maskedUrl(pv.url))+"</span></p><ul>"
@@ -3252,11 +3975,11 @@ function confirmDeleteProvider(k, name){
       + (impact.groups.length?("，影响策略组："+esc(impact.groups.join("、"))):"")
       + (impact.anchors.length?("；锚点："+esc(impact.anchors.join("、"))):"")+"。</li>"
       + "<li>该订阅的全部节点随之消失；对应地区组可能变空，检查报告会警告。</li>"
-      + "<li>只作用于"+esc(TARGETS[k].title)+"，不影响另一个配置。</li>"
-      + (sourceRow?"<li>「节点来源」里仍有这条订阅：若保留，之后再点「应用并检查」会把它加回来。</li>":"")
+      + "<li>只作用于"+esc(TARGETS[k].title)+"，不影响另一个菜单里的文件。</li>"
+      + (sourceRow?"<li>本页「2 订阅」里仍有这条订阅行：若保留，之后再点「应用并检查」会把它加回来。</li>":"")
       + "</ul>",
     confirmText:"删除 provider",
-    checkboxLabel:sourceRow ? "同时删除「节点来源」中的对应订阅行（防止再次应用时加回；会影响另一个配置之后的应用）" : "",
+    checkboxLabel:sourceRow ? "同时删除本页「2 订阅」中的对应订阅行（防止再次应用时加回）" : "",
     checkboxChecked:true,
     onConfirm:function(alsoSource){
       var fresh = scanWorking(k);
@@ -3266,12 +3989,12 @@ function confirmDeleteProvider(k, name){
       var changes = ["已删除 provider「"+name+"」（"+maskedUrl(pv.url)+"），并从 "+result.useRemoved
         +" 处 use 列表移除引用"+(impact.groups.length?("，影响策略组："+impact.groups.join("、")):"")];
       if(sourceRow && alsoSource){
-        removeOrigLink(String(pv.url).trim());
+        removeOrigLink(k, String(pv.url).trim());
         sourceRow.remove();
         updateBadges();
-        changes.push("已同时删除「节点来源」中的对应订阅行，再次应用不会加回");
+        changes.push("已同时删除本页「2 订阅」中的对应订阅行，再次应用不会加回");
       }else if(sourceRow){
-        changes.push("「节点来源」仍保留该订阅：之后再点「应用并检查」会重新加回，如需彻底移除请删来源行");
+        changes.push("本页「2 订阅」仍保留该订阅行：之后再点「应用并检查」会重新加回，如需彻底移除请删该行");
       }
       commitManagement(k, result.text, changes, "已删除 provider「"+name+"」。");
     }
@@ -3288,11 +4011,11 @@ function confirmDeleteStatic(k, name){
     return;
   }
   var impact = staticImpact(scan.doc, name);
-  var sourceRow = findSourceStaticRow(name);
-  ensureSinglesParsed();
+  var sourceRow = findSourceStaticRow(k, name);
+  ensureSinglesParsed(k);
   var singleRow = null;
-  singleState.forEach(function(r){
-    if(!singleRow && r.ok && (finalSingleName(r)===name || name.indexOf(finalSingleName(r))===0)) singleRow = r;
+  singleStates[k].rows.forEach(function(r){
+    if(!singleRow && r.ok && (finalSingleName(k, r)===name || name.indexOf(finalSingleName(k, r))===0)) singleRow = r;
   });
   showConfirm({
     title:"删除静态节点「"+name+"」？",
@@ -3301,12 +4024,14 @@ function confirmDeleteStatic(k, name){
       + (impact.groups.length?("，影响策略组："+esc(impact.groups.join("、"))):"")
       + (impact.anchors.length?("；锚点："+esc(impact.anchors.join("、"))):"")+"。</li>"
       + (impact.rules?("<li><b>有 "+impact.rules+" 条规则指向该节点</b>，删除后规则目标会断裂，检查报告将标红，需手动改规则。</li>"):"")
-      + "<li>只作用于"+esc(TARGETS[k].title)+"，不影响另一个配置。</li>"
-      + (sourceRow?"<li>「节点来源」里仍有这个内网节点：若保留，之后再点「应用并检查」会把它加回来。</li>":"")
-      + (singleRow?"<li>「节点来源 · 单个节点」里仍有这条链接：若保留，之后再点「应用并检查」会把它加回来。</li>":"")
+      + (impact.groups.indexOf(OC_OTHER_GROUP)>=0
+          ? "<li>「"+OC_OTHER_GROUP+"」组本身保留不删；删空后检查报告会警告为空组。</li>" : "")
+      + "<li>只作用于"+esc(TARGETS[k].title)+"，不影响另一个菜单里的文件。</li>"
+      + (sourceRow?"<li>本页「4 内网节点与直连」里仍有这个内网节点行：若保留，之后再点「应用并检查」会把它加回来。</li>":"")
+      + (singleRow?"<li>本页「3 单个节点链接」里仍有这条链接：若保留，之后再点「应用并检查」会把它加回来。</li>":"")
       + "</ul>",
     confirmText:"删除静态节点",
-    checkboxLabel:(sourceRow||singleRow) ? "同时删除「节点来源」中的对应来源（防止再次应用时加回；会影响另一个配置之后的应用）" : "",
+    checkboxLabel:(sourceRow||singleRow) ? "同时删除本页中的对应来源行/链接（防止再次应用时加回）" : "",
     checkboxChecked:true,
     onConfirm:function(alsoSource){
       var fresh = scanWorking(k);
@@ -3314,26 +4039,30 @@ function confirmDeleteStatic(k, name){
       var result = removeStaticFromText(fresh.working.text, name);
       if(result.error){ manageMsg(k, result.error, false); return; }
       var changes = ["已删除静态节点「"+name+"」，并清理 "+result.refRemoved+" 处策略组/锚点引用"
-        +(impact.groups.length?("，影响策略组："+impact.groups.join("、")):"")];
+        +(impact.groups.length?("，影响策略组："+impact.groups.join("、")):"")]
+        .concat(result.exemptionChanges || []);
+      if(impact.groups.indexOf(OC_OTHER_GROUP)>=0)
+        changes.push("「"+OC_OTHER_GROUP+"」组保留不删：若组内已无节点，检查报告会警告为空组，"
+          +"之后添加其它地区节点时会自动复用该组");
       if(impact.rules) changes.push("警告：有 "+impact.rules+" 条规则曾指向「"+name+"」，请到检查报告确认并手动改规则");
       if(sourceRow && alsoSource){
         sourceRow.remove();
-        changes.push("已同时删除「节点来源」中的对应内网节点行，再次应用不会加回");
+        changes.push("已同时删除本页「4 内网节点与直连」中的对应内网节点行，再次应用不会加回");
       }else if(sourceRow){
-        changes.push("「节点来源」仍保留该节点：之后再点「应用并检查」会重新加回");
+        changes.push("本页「4 内网节点与直连」仍保留该节点行：之后再点「应用并检查」会重新加回");
       }
       if(singleRow && alsoSource){
-        var ta = $("singleLinks");
+        var ta = $(k+"-singleLinks");
         if(ta){
           ta.value = ta.value.split("\n").filter(function(l){ return l.trim()!==singleRow.raw; }).join("\n");
-          singleParsedText = ta.value;
+          singleStates[k].parsedText = ta.value;
         }
-        singleState = singleState.filter(function(r){ return r!==singleRow; });
-        renderSinglePreview();
+        singleStates[k].rows = singleStates[k].rows.filter(function(r){ return r!==singleRow; });
+        renderSinglePreview(k);
         updateBadges();
-        changes.push("已同时删除「节点来源 · 单个节点」中的对应链接，再次应用不会加回");
+        changes.push("已同时删除本页「3 单个节点链接」中的对应链接，再次应用不会加回");
       }else if(singleRow){
-        changes.push("「节点来源 · 单个节点」仍保留该链接：之后再点「应用并检查」会重新加回");
+        changes.push("本页「3 单个节点链接」仍保留该链接：之后再点「应用并检查」会重新加回");
       }
       commitManagement(k, result.text, changes, "已删除静态节点「"+name+"」。");
     }
@@ -3344,7 +4073,7 @@ function doBlockKeywords(k){
   var keywords = input.value.split(/[\n,，;；]+/).map(function(s){ return s.trim(); }).filter(Boolean);
   if(!keywords.length){ manageMsg(k, "先填要屏蔽的节点名关键词（一行一条）。", false); return; }
   var scan = scanWorking(k);
-  if(scan.empty){ manageMsg(k, "还没有配置：先在「导入」载入模板/原文并应用，再屏蔽节点。", false); return; }
+  if(scan.empty){ manageMsg(k, "还没有配置：先在上方「1 配置文件」载入模板/原文并应用，再屏蔽节点。", false); return; }
   if(scan.error){ manageMsg(k, "当前配置 YAML 语法有误，未做屏蔽："+scan.error, false); return; }
   var providers = (scan.doc["proxy-providers"] && typeof scan.doc["proxy-providers"]==="object")
     ? scan.doc["proxy-providers"] : {};
@@ -3396,168 +4125,85 @@ function confirmUnblockKeyword(k, keyword){
   });
 }
 
-/* ============ 切换式导航（纯界面状态，不持久化任何内容） ============ */
-var currentTab = "source";
+/* ============ 双菜单导航（纯界面状态，不持久化任何内容） ============ */
+var currentTab = "phone";
 function countsHtml(counts){
   if(!counts) return "● 未检查";
   return '<span class="b-pass">✓'+counts.pass+'</span> <span class="b-warn">⚠'+counts.warn+'</span> <span class="b-fail">✗'+counts.fail+'</span>';
 }
 function updateBadges(){
-  var filled = 0;
-  document.querySelectorAll(".sub-url").forEach(function(el){ if(el.value.trim()) filled++; });
-  var singleEl = document.getElementById("singleLinks");
-  var singleN = singleEl ? singleEl.value.split("\n").filter(function(l){return l.trim();}).length : 0;
-  var parts = [];
-  if(filled) parts.push(filled+" 条订阅");
-  if(singleN) parts.push(singleN+" 个单节点");
-  $("badge-source").textContent = parts.length ? "已填 "+parts.join(" · ") : "未填节点";
   ["phone","router"].forEach(function(k){
-    $("badge-"+k).innerHTML = countsHtml(targetState[k].counts);
+    var badge = $("badge-"+k);
+    if(!badge) return;
+    var counts = targetState[k].counts;
+    var dirty = hasUnappliedChanges(k);
+    if(counts){
+      badge.innerHTML = countsHtml(counts)
+        + (dirty ? ' <span class="b-warn">·未应用</span>' : "");
+      return;
+    }
+    if(dirty){ badge.innerHTML = '<span class="b-warn">● 有未应用改动</span>'; return; }
+    var filled = 0;
+    document.querySelectorAll("#"+k+"-subRows .sub-url").forEach(function(el){
+      if(el.value.trim()) filled++;
+    });
+    var singleEl = $(k+"-singleLinks");
+    var singleN = singleEl ? singleEl.value.split("\n").filter(function(l){return l.trim();}).length : 0;
+    var parts = [];
+    if(filled) parts.push(filled+" 条订阅");
+    if(singleN) parts.push(singleN+" 个单节点");
+    badge.textContent = parts.length ? "已填 "+parts.join(" · ") : "● 未检查";
   });
-}
-function activatePane(group, pane){
-  var wrap = document.querySelector('[data-subgroup="'+group+'"]');
-  if(!wrap) return;
-  wrap.querySelectorAll(".subtabs button").forEach(function(b){
-    b.classList.toggle("active", b.getAttribute("data-pane")===pane);
-  });
-  wrap.querySelectorAll(".subpane").forEach(function(pn){
-    pn.hidden = pn.id !== group+"-pane-"+pane;
-  });
-  if(pane==="manage" && (group==="phone" || group==="router")) renderNodeManager(group);
 }
 function switchTab(tab){
   currentTab = tab;
   document.querySelectorAll("#tabbar button").forEach(function(b){
     b.classList.toggle("active", b.getAttribute("data-tab")===tab);
   });
-  ["source","phone","router"].forEach(function(t){
+  ["phone","router"].forEach(function(t){
     $("panel-"+t).hidden = t !== tab;
   });
   renderBottomBar();
   window.scrollTo({top:0});
 }
-function showTargetPane(k, pane){
+/* 滚动到当前菜单页内的某个区块（config/subs/singles/lan/manage/report/export） */
+function scrollToSection(k, sec){
   if(currentTab !== k) switchTab(k);
-  activatePane(k, pane);
-  window.scrollTo({top:0});
+  var el = $(k+"-sec-"+sec);
+  if(el) el.scrollIntoView({behavior:"smooth", block:"start"});
 }
 function renderBottomBar(){
   var bar = $("bottomBar");
-  if(currentTab === "source"){
-    bar.innerHTML = '<button type="button" class="primary grow" id="bar-go-phone">去手机配置 →</button>'
-      + '<button type="button" class="grow" id="bar-go-router">去软路由配置 →</button>';
-    $("bar-go-phone").addEventListener("click", function(){ switchTab("phone"); });
-    $("bar-go-router").addEventListener("click", function(){ switchTab("router"); });
-    return;
-  }
   var k = currentTab;
   var short = k==="phone" ? "📱 手机 Surfing" : "🛣️ 软路由 OpenClash";
-  bar.innerHTML = '<div class="bar-info"><b>'+short+'</b>'+countsHtml(targetState[k].counts)+'</div>'
+  var dirty = hasUnappliedChanges(k);
+  bar.innerHTML = '<div class="bar-info"><b>'+short+'</b>'+countsHtml(targetState[k].counts)
+    + (dirty ? ' <span class="b-warn">·未应用</span>' : "") + '</div>'
     + '<button type="button" class="primary" id="bar-apply">应用并检查</button>'
-    + '<button type="button" id="bar-download"'+(targetState[k].resultText?"":" disabled")+'>下载 YAML</button>';
+    + '<button type="button" id="bar-download"'+(targetState[k].resultText?"":" disabled")+'>'
+    + (dirty ? "下载（未应用）" : "下载 YAML") + '</button>';
   $("bar-apply").addEventListener("click", function(){ doApplyTarget(k, true); });
-  $("bar-download").addEventListener("click", function(){ $(k+"-download").click(); });
+  $("bar-download").addEventListener("click", function(){
+    if(exportDownload[k]) exportDownload[k]();
+    else $(k+"-download").click();
+  });
 }
 document.querySelectorAll("#tabbar button").forEach(function(b){
   b.addEventListener("click", function(){ switchTab(b.getAttribute("data-tab")); });
 });
-document.addEventListener("click", function(e){
-  var btn = e.target.closest ? e.target.closest(".subtabs button") : null;
-  if(!btn) return;
-  var wrap = btn.closest("[data-subgroup]");
-  if(wrap) activatePane(wrap.getAttribute("data-subgroup"), btn.getAttribute("data-pane"));
-});
-/* 订阅行增删/填写时同步来源徽标 */
-$("subRows").addEventListener("input", updateBadges);
-new MutationObserver(updateBadges).observe($("subRows"), {childList:true});
 
-/* ============ 事件 ============ */
-$("applyBothBtn").addEventListener("click", function(){
-  var done = [];
-  ["phone","router"].forEach(function(k){
-    if($(k+"-input").value.trim() && doApplyTarget(k, false)) done.push(TARGETS[k].title);
-  });
-  if(!done.length){
-    showMsg("两个配置都还没有 YAML：先切到「📱 手机」「🛣️ 软路由」页签，各自载入原版模板或粘贴/上传原文。", false);
-    return;
-  }
-  updateBadges();
-  renderBottomBar();
-  var m = $("msg");
-  var failTotal = ["phone","router"].reduce(function(acc,k){
-    return acc + ((targetState[k].counts && targetState[k].counts.fail) || 0);
-  },0);
-  m.textContent = failTotal
-    ? "已应用，但检查报告有 "+failTotal+" 项失败（已标红）："+done.join("、")+"。请切到对应页签看报告，修好失败项再下载。"
-    : "已同时应用并检查："+done.join("、")+"。页签徽标已同步 ✓/⚠/✗ 计数，切到对应页签看报告与下载。";
-  m.className = "msg show " + (failTotal ? "err" : "ok");
-  window.scrollTo({top:0, behavior:"smooth"});
-});
-$("addSubBtn").addEventListener("click", function(){ addSubRow("日本",""); });
-$("parseSinglesBtn").addEventListener("click", function(){
-  singleParsedText = null;
-  ensureSinglesParsed();
-  updateBadges();
-  var okN = singleState.filter(function(r){return r.ok && !r.duplicate;}).length;
-  var failN = singleState.filter(function(r){return !r.ok;}).length;
-  if(!singleState.length) showMsg("还没有粘贴单个节点链接。", false);
-  else showMsg("解析完成：共 "+singleState.length+" 条，可添加 "+okN+" 条"
-    +(failN?("，失败 "+failN+" 条已在预览中标红"):"")+"。确认地区与节点名后，到手机/软路由页签应用。", !failN);
-});
-$("clearSinglesBtn").addEventListener("click", function(){
-  $("singleLinks").value = "";
-  singleState = [];
-  singleParsedText = null;
-  renderSinglePreview();
-  updateBadges();
-  showMsg("已清空单个节点链接。已写入配置的节点不受影响，删除请到对应页签「节点管理」。", true);
-});
-$("optSinglePrefix").addEventListener("change", renderSinglePreview);
-$("singleLinks").addEventListener("input", updateBadges);
-$("addStaticBtn").addEventListener("click", function(){ addStaticRow("","","","",false); });
-$("compareBtn").addEventListener("click", doCompare);
-$("clearBtn").addEventListener("click", function(){
-  ["phone","router"].forEach(function(k){
-    $(k+"-input").value = "";
-    $(k+"-preview").value = "";
-    targetState[k].resultText = "";
-    targetState[k].resultSourceText = "";
-    targetState[k].counts = null;
-    $(k+"-block-input").value = "";
-    $(k+"-manage-msg").className = "msg";
-    $(k+"-manage-msg").textContent = "";
-    $(k+"-copy").disabled = true;
-    $(k+"-download").disabled = true;
-    $(k+"-report").innerHTML = '<p class="empty">还没有检查结果。</p>';
-    $(k+"-changes").innerHTML = '<p class="empty">应用后这里会列出本次改动，以及 mode / tun / 槽位名等未改动确认。</p>';
-    refreshDetect(k);
-  });
-  document.querySelectorAll(".sub-url,.sub-nodes").forEach(function(el){ el.value=""; });
-  document.querySelectorAll(".sub-fetch-status").forEach(function(el){ el.textContent=""; });
-  $("singleLinks").value = "";
-  singleState = [];
-  singleParsedText = null;
-  renderSinglePreview();
-  $("origLinks").value = "";
-  $("compareResult").innerHTML = "";
-  updateBadges();
-  renderBottomBar();
-  showMsg("已清空两个配置的 YAML、订阅链接与单个节点链接。", true);
-  window.scrollTo({top:0, behavior:"smooth"});
-});
-
-/* 默认行：地区/标签按常用组合预填，链接留空 */
+/* 默认行：两个菜单各一份，地区/标签按常用组合预填，链接留空，各填各的 */
 buildTarget(TARGETS.phone);
 buildTarget(TARGETS.router);
-addSubRow("日本","云电脑");
-addSubRow("美国","谷歌云");
-addSubRow("美国","阿里云");
-addSubRow("香港","");
-addStaticRow("🏠 内网·SOCKS5","socks5","192.168.5.35","6666",true,"其它");
-addStaticRow("🏠 内网·HTTP","http","192.168.5.35","7777",false,"其它");
-refreshDetect("phone");
-refreshDetect("router");
+["phone","router"].forEach(function(k){
+  addSubRow(k, "日本", "云电脑");
+  addSubRow(k, "美国", "谷歌云");
+  addSubRow(k, "美国", "阿里云");
+  addSubRow(k, "香港", "");
+  addStaticRow(k, "🏠 内网·SOCKS5", "socks5", "192.168.5.35", "6666", true, "其它");
+  addStaticRow(k, "🏠 内网·HTTP", "http", "192.168.5.35", "7777", false, "其它");
+  refreshDetect(k);
+});
 updateBadges();
 renderBottomBar();
 
