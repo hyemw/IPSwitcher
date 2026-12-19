@@ -322,7 +322,7 @@ namespace IPSwitcher
             this.Controls.Add(btnClose);
 
             MaterialButton btnSub = new MaterialButton();
-            btnSub.Text = "订阅转换";
+            btnSub.Text = "YAML 节点工具";
             btnSub.Font = new Font("Microsoft YaHei UI", 9F, FontStyle.Bold);
             btnSub.Size = new Size(92, 36);
             btnSub.Location = new Point(this.Width - pad - 136, 24);
@@ -551,7 +551,7 @@ namespace IPSwitcher
             trayMenu.Items.Add(trayMode3);
             trayMenu.Items.Add(trayUndo);
             trayMenu.Items.Add(new ToolStripSeparator());
-            trayMenu.Items.Add("订阅转换 (Clash/Mihomo)", null, delegate { OpenSubscriptionConverter(); });
+            trayMenu.Items.Add("YAML 节点添加与检查", null, delegate { OpenSubscriptionConverter(); });
             trayMenu.Items.Add("显示主界面", null, delegate { ShowMainForm(); });
             trayMenu.Items.Add("彻底退出", null, delegate { ExitApplication(); });
 
@@ -573,13 +573,13 @@ namespace IPSwitcher
                 string file = Path.Combine(dir, "mihomo_openclash.html");
                 using (Stream s = typeof(MainForm).Assembly.GetManifestResourceStream("IPSwitcher.assets.mihomo_openclash.html"))
                 {
-                    if (s == null) { SetStatus("订阅转换资源缺失", Color.FromArgb(217,48,37)); return; }
+                    if (s == null) { SetStatus("YAML 工具资源缺失", Color.FromArgb(217,48,37)); return; }
                     using (FileStream fs = new FileStream(file, FileMode.Create)) s.CopyTo(fs);
                 }
                 Process.Start(new ProcessStartInfo(file) { UseShellExecute = true });
-                SetStatus("已打开订阅转换（本地离线）", accentColor);
+                SetStatus("已打开 YAML 节点工具（本地离线）", accentColor);
             }
-            catch (Exception ex) { SetStatus("打开订阅转换失败: " + ex.Message, Color.FromArgb(217,48,37)); }
+            catch (Exception ex) { SetStatus("打开 YAML 节点工具失败: " + ex.Message, Color.FromArgb(217,48,37)); }
         }
 
         private void HideToTray()
