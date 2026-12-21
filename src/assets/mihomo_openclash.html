@@ -171,6 +171,29 @@
   .single-status.pass{color:var(--pass)} .single-status.warn{color:var(--warn)} .single-status.fail{color:var(--fail)}
   .proto-chip{display:inline-block;background:var(--accent-soft);color:var(--accent);border-radius:999px;
     padding:2px 10px;font-size:12.5px;font-weight:700;margin-right:7px}
+  /* ===== 自定义分流 ===== */
+  .custom-grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) 170px;gap:11px}
+  @media (max-width:640px){.custom-grid{grid-template-columns:1fr}}
+  .custom-status{font-size:13.5px;line-height:1.6;margin-top:8px;word-break:break-all}
+  .custom-status.pass{color:var(--pass)} .custom-status.warn{color:var(--warn)} .custom-status.fail{color:var(--fail)}
+  /* ===== 规则命中模拟 / 配置对比（只读） ===== */
+  .sim-grid{display:grid;grid-template-columns:minmax(0,1fr) 130px auto;gap:11px;align-items:end}
+  @media (max-width:640px){.sim-grid{grid-template-columns:minmax(0,1fr) 110px}
+    .sim-grid .sim-go{grid-column:1/-1}}
+  .sim-hit{border-radius:12px;padding:13px 14px;line-height:1.7;font-size:15px;margin-top:12px}
+  .sim-hit.pass{background:var(--pass-bg)} .sim-hit.warn{background:var(--warn-bg)}
+  .sim-hit.fail{background:var(--fail-bg)}
+  .sim-hit .rule-text{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    font-size:13.5px;word-break:break-all;display:block;margin-top:4px}
+  .sim-list{margin:8px 0 0;padding-left:20px;line-height:1.75;font-size:13.5px;color:var(--muted)}
+  .sim-list .mono{color:var(--ink);word-break:break-all}
+  .cmp-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  @media (max-width:760px){.cmp-grid{grid-template-columns:1fr}}
+  .cmp-sec{margin-top:16px}
+  .cmp-sec h3{font-size:15.5px;margin:0 0 4px}
+  .cmp-list{margin:4px 0 0;padding-left:20px;line-height:1.75;font-size:14px;word-break:break-all}
+  .cmp-add{color:var(--pass)} .cmp-del{color:var(--fail)} .cmp-chg{color:var(--warn)}
+  .cmp-none{color:var(--muted);font-size:14px;margin:4px 0 0}
 </style>
 </head>
 <body>
@@ -189,6 +212,37 @@
   <!-- ===== 菜单：手机 / 软路由（内容由 buildTarget 生成，各自独立） ===== -->
   <div class="panel" id="panel-phone"><div class="target" id="target-phone"></div></div>
   <div class="panel" id="panel-router" hidden><div class="target" id="target-router"></div></div>
+
+  <!-- ===== 配置对比（只读，两个菜单共用，不改任何配置） ===== -->
+  <section class="card" id="sec-compare">
+    <div class="step-head"><span class="step-num">⇄</span><h2>配置对比（只读）</h2></div>
+    <p class="step-desc">粘贴或上传两份 YAML（A 旧、B 新），列出订阅、静态节点、策略组、规则与顶层关键字段的增删变化。订阅链接只显示域名与打码路径，不回显完整链接。纯本地只读，不保存、不修改上面两个菜单里的任何配置。</p>
+    <div class="cmp-grid">
+      <div>
+        <label class="f" for="cmpA">A · 旧配置</label>
+        <textarea id="cmpA" class="mono" rows="8" placeholder="把旧 YAML 全文粘贴到这里…" spellcheck="false"></textarea>
+        <div class="row-btns">
+          <button type="button" class="small" id="cmpFileABtn">上传文件到 A</button>
+          <button type="button" class="small" id="cmpLoadA">载入当前菜单配置到 A</button>
+        </div>
+        <input type="file" id="cmpFileA" accept=".yaml,.yml,.txt" hidden>
+      </div>
+      <div>
+        <label class="f" for="cmpB">B · 新配置</label>
+        <textarea id="cmpB" class="mono" rows="8" placeholder="把新 YAML 全文粘贴到这里…" spellcheck="false"></textarea>
+        <div class="row-btns">
+          <button type="button" class="small" id="cmpFileBBtn">上传文件到 B</button>
+          <button type="button" class="small" id="cmpLoadB">载入当前菜单配置到 B</button>
+        </div>
+        <input type="file" id="cmpFileB" accept=".yaml,.yml,.txt" hidden>
+      </div>
+    </div>
+    <div class="row-btns">
+      <button type="button" class="primary" id="cmpBtn">开始对比</button>
+      <button type="button" id="cmpClear">清空对比区</button>
+    </div>
+    <div id="cmpResult"></div>
+  </section>
 </main>
 
 
@@ -1791,8 +1845,620 @@ function readLan(k){
   };
 }
 
+
+/* ============ 自定义分流（指定域名走指定策略组）============
+   规则写进 rules 优先区并用注释标记托管区块：导入已导出的配置时能识别
+   回填，改行/删行重新应用时只替换/移除托管区块，不动模板原有规则，
+   也不会和直连规则混淆。顺序：DST-PORT → 自定义分流 → 直连 → 原有规则。 */
+var CUSTOM_BLOCK_START = "# === 自定义分流（工具管理，勿删此行）===";
+var CUSTOM_BLOCK_END = "# === /自定义分流 ===";
+function cleanDomainInput(raw){
+  var s = String(raw==null ? "" : raw).trim();
+  if(!s) return "";
+  s = s.replace(/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//, "");
+  s = s.split(/[\/?#]/)[0];
+  var at = s.lastIndexOf("@");
+  if(at>=0) s = s.slice(at+1);
+  s = s.replace(/:\d+$/, "");
+  s = s.replace(/^\*\./, "").replace(/^\+\./, "").replace(/^\./, "").replace(/\.$/, "");
+  return s.toLowerCase();
+}
+function validDomainName(d){
+  if(!d || d.length>253) return false;
+  if(/^\d+\.\d+\.\d+\.\d+$/.test(d)) return false;
+  return d.split(".").every(function(label){
+    return label.length>=1 && label.length<=63
+      && /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(label);
+  });
+}
+function normalizeCustomRows(rows){
+  return (rows||[]).map(function(r){
+    r = r || {};
+    return {
+      raw: String(r.domain==null ? "" : r.domain).trim(),
+      domain: cleanDomainInput(r.domain),
+      type: r.type==="DOMAIN" ? "DOMAIN" : "DOMAIN-SUFFIX",
+      target: String(r.target==null ? "" : r.target).trim()
+    };
+  }).filter(function(r){ return r.raw!==""; });
+}
+function customRuleString(r){ return r.type+","+r.domain+","+r.target; }
+function parseCustomRuleString(s){
+  var parts = String(s).split(",").map(function(x){ return x.trim(); });
+  if(parts.length!==3) return null;
+  if(parts[0]!=="DOMAIN" && parts[0]!=="DOMAIN-SUFFIX") return null;
+  if(!parts[1] || !parts[2]) return null;
+  return {type:parts[0], domain:parts[1].toLowerCase(), target:parts[2]};
+}
+/* 找 rules 里全部工具托管的自定义分流区块（含起止注释行） */
+function findCustomBlocks(lines){
+  var range = sectionRange(lines, "rules");
+  if(!range) return [];
+  var blocks = [];
+  for(var i=range.start+1;i<range.end;i++){
+    if(lines[i].trim()!==CUSTOM_BLOCK_START) continue;
+    var rules = [], j = i+1, closed = false;
+    for(;j<range.end;j++){
+      var t = lines[j].trim();
+      if(t===CUSTOM_BLOCK_END){
+        closed = true; j++;
+        if(j<range.end && lines[j].trim()==="") j++; /* 区块后的空行一并托管，删行不留空行 */
+        break;
+      }
+      var m = t.match(/^-\s+(.+)$/);
+      var parsed = m ? parseCustomRuleString(scalarValue(m[1])) : null;
+      if(!parsed) break; /* 结束标记被删：只认紧跟的 DOMAIN 规则行 */
+      rules.push(parsed);
+    }
+    if(!closed && j<range.end && lines[j].trim()==="") j++; /* 区块后空行一并托管 */
+    blocks.push({start:i, end:j, rules:rules, closed:closed});
+    i = j-1;
+  }
+  return blocks;
+}
+function readCustomRows(k){
+  var rows = [];
+  document.querySelectorAll("#"+k+"-customRows .entry").forEach(function(el){
+    rows.push({
+      domain: el.querySelector(".custom-domain").value,
+      type: el.querySelector(".custom-type").value,
+      target: el.querySelector(".custom-target").value
+    });
+  });
+  return rows;
+}
+
+/* ============ 规则命中模拟（只读，不改配置）============
+   按 rules 顺序逐条模拟。本地能判定的：DOMAIN / DOMAIN-SUFFIX /
+   DOMAIN-KEYWORD / DOMAIN-REGEX / IP-CIDR / IP-CIDR6 / DST-PORT / MATCH。
+   RULE-SET / GEOSITE / GEOIP 等需内核规则集或连接上下文的，一律标注
+   「本地模拟跳过」并继续往下，绝不假装判定；跳过项排在命中之前时，
+   结果明确提示真实命中可能不同。 */
+function cleanSimHost(raw){
+  var s = String(raw==null ? "" : raw).trim();
+  if(!s) return "";
+  s = s.replace(/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//, "");
+  s = s.split(/[\/?#]/)[0];
+  var at = s.lastIndexOf("@");
+  if(at>=0) s = s.slice(at+1);
+  if(s.charAt(0)==="["){ /* [IPv6]:port */
+    var close = s.indexOf("]");
+    if(close>0) return s.slice(1, close).toLowerCase();
+  }
+  var colons = (s.match(/:/g)||[]).length;
+  if(colons>=2) return s.replace(/%.*$/, "").toLowerCase(); /* IPv6 字面量 */
+  s = s.replace(/:\d+$/, "");
+  s = s.replace(/^\*\./, "").replace(/^\+\./, "").replace(/^\./, "").replace(/\.$/, "");
+  return s.toLowerCase();
+}
+function isIpv4(s){
+  var m = String(s).match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  return !!m && m.slice(1).every(function(x){ return Number(x)<=255; });
+}
+function ipv4ToInt(s){
+  return s.split(".").reduce(function(acc, x){ return acc*256 + Number(x); }, 0);
+}
+function ipv4InCidr(ip, cidr){
+  var parts = String(cidr).split("/");
+  if(parts.length!==2 || !isIpv4(parts[0].trim())) return null;
+  var bits = Number(parts[1]);
+  if(!(bits>=0 && bits<=32)) return null;
+  if(bits===0) return true;
+  var size = Math.pow(2, 32-bits);
+  return Math.floor(ipv4ToInt(ip)/size) === Math.floor(ipv4ToInt(parts[0].trim())/size);
+}
+function parseIpv6(s){
+  var str = String(s).trim().toLowerCase();
+  if(str.indexOf(":")<0) return null;
+  var halves = str.split("::");
+  if(halves.length>2) return null;
+  function side(t){
+    if(t==="") return [];
+    var out = [];
+    var segs = t.split(":");
+    for(var i=0;i<segs.length;i++){
+      if(isIpv4(segs[i])){ /* 末尾内嵌 IPv4，如 ::ffff:1.2.3.4 */
+        var n = ipv4ToInt(segs[i]);
+        out.push(Math.floor(n/65536), n%65536);
+      }else if(/^[0-9a-f]{1,4}$/.test(segs[i])) out.push(parseInt(segs[i],16));
+      else return null;
+    }
+    return out;
+  }
+  var left = side(halves[0]);
+  if(left===null) return null;
+  if(halves.length===1) return left.length===8 ? left : null;
+  var right = side(halves[1]);
+  if(right===null || left.length+right.length>7) return null;
+  var fill = [];
+  for(var i=0;i<8-left.length-right.length;i++) fill.push(0);
+  return left.concat(fill, right);
+}
+function ipv6InCidr(ip, cidr){
+  var parts = String(cidr).split("/");
+  if(parts.length!==2) return null;
+  var net = parseIpv6(parts[0].trim());
+  var addr = parseIpv6(ip);
+  var bits = Number(parts[1]);
+  if(!net || !addr || !(bits>=0 && bits<=128)) return null;
+  for(var i=0;i<8;i++){
+    var remain = bits - i*16;
+    if(remain<=0) return true;
+    if(remain>=16){ if(addr[i]!==net[i]) return false; }
+    else{
+      var mask = (0xffff << (16-remain)) & 0xffff;
+      return (addr[i]&mask) === (net[i]&mask);
+    }
+  }
+  return true;
+}
+/* 规则拆解：TYPE,payload,target[,no-resolve]；payload 可含逗号（如正则），
+   取首段为类型、末段（去掉 no-resolve/src 参数后）为目标组 */
+function parseRuleParts(raw){
+  var s = String(raw==null ? "" : raw).trim();
+  var first = s.indexOf(",");
+  if(first<0) return {type:s.toUpperCase(), payload:"", target:"", params:[], raw:s};
+  var type = s.slice(0, first).trim().toUpperCase();
+  var rest = s.slice(first+1);
+  if(type==="MATCH") return {type:type, payload:"", target:rest.trim(), params:[], raw:s};
+  var parts = rest.split(",");
+  var params = [];
+  while(parts.length>1 && /^(no-resolve|src)$/i.test(parts[parts.length-1].trim()))
+    params.unshift(parts.pop().trim().toLowerCase());
+  var target = parts.length ? parts.pop().trim() : "";
+  return {type:type, payload:parts.join(",").trim(), target:target, params:params, raw:s};
+}
+function portMatches(payload, port){
+  var segs = String(payload).split("/");
+  for(var i=0;i<segs.length;i++){
+    var seg = segs[i].trim();
+    var range = seg.match(/^(\d+)\s*-\s*(\d+)$/);
+    if(range){ if(port>=Number(range[1]) && port<=Number(range[2])) return true; }
+    else if(/^\d+$/.test(seg) && port===Number(seg)) return true;
+  }
+  return false;
+}
+function simulateRules(rules, hostRaw, port){
+  var host = cleanSimHost(hostRaw);
+  if(!host) return {error:"请先输入域名、完整网址或 IP。"};
+  var ip4 = isIpv4(host);
+  var ip6 = !ip4 && !!parseIpv6(host);
+  var portNum = (port==null || port==="" || isNaN(Number(port))) ? null : Number(port);
+  if(portNum!==null && (portNum<1 || portNum>65535)) portNum = null;
+  var hit = null, missCount = 0, missExamples = [], skipCount = 0, skipExamples = [];
+  function skip(index, rule, reason){
+    skipCount++;
+    if(skipExamples.length<10) skipExamples.push({index:index, rule:rule, reason:reason});
+  }
+  function miss(index, rule, reason){
+    missCount++;
+    if(missExamples.length<8) missExamples.push({index:index, rule:rule, reason:reason});
+  }
+  var list = Array.isArray(rules) ? rules : [];
+  for(var i=0;i<list.length;i++){
+    var raw = list[i];
+    var index = i+1;
+    if(typeof raw!=="string"){ skip(index, String(raw), "规则不是文本，本地无法判定"); continue; }
+    var r = parseRuleParts(raw);
+    var payload = r.payload.toLowerCase();
+    var verdict = null; /* {state:"hit"|"miss"|"skip", reason} */
+    switch(r.type){
+      case "MATCH":
+        verdict = {state:"hit", reason:"MATCH 兜底规则，前面都没有命中时走这里"};
+        break;
+      case "DOMAIN":
+        verdict = (!ip4 && !ip6 && host===payload)
+          ? {state:"hit", reason:"域名与规则完全相同"}
+          : {state:"miss", reason:(ip4||ip6) ? "输入是 IP，域名精确规则不匹配" : "域名不完全相同"};
+        break;
+      case "DOMAIN-SUFFIX":
+        verdict = (!ip4 && !ip6 && (host===payload || host.slice(-(payload.length+1))==="."+payload))
+          ? {state:"hit", reason:"域名等于或以 ."+payload+" 结尾"}
+          : {state:"miss", reason:(ip4||ip6) ? "输入是 IP，域名后缀规则不匹配" : "域名后缀不是 "+payload};
+        break;
+      case "DOMAIN-KEYWORD":
+        verdict = (ip4||ip6)
+          ? {state:"miss", reason:"输入是 IP，域名关键词规则不匹配"}
+          : host.indexOf(payload)>=0
+            ? {state:"hit", reason:"域名包含关键词 "+r.payload}
+            : {state:"miss", reason:"域名不含关键词 "+r.payload};
+        break;
+      case "DOMAIN-REGEX":
+        if(ip4||ip6){ verdict = {state:"miss", reason:"输入是 IP，域名正则规则不匹配"}; break; }
+        try{
+          verdict = toJsRegExp(r.payload).test(host)
+            ? {state:"hit", reason:"域名匹配正则 "+r.payload}
+            : {state:"miss", reason:"域名不匹配正则"};
+        }catch(e){
+          verdict = {state:"skip", reason:"正则含本地不支持的写法，需内核判定，本地模拟跳过"};
+        }
+        break;
+      case "IP-CIDR":
+      case "IP-CIDR6": {
+        var want6 = r.type==="IP-CIDR6";
+        if(want6 ? ip6 : ip4){
+          var inside = want6 ? ipv6InCidr(host, r.payload) : ipv4InCidr(host, r.payload);
+          verdict = inside===null
+            ? {state:"skip", reason:"网段写法无法解析，需内核判定，本地模拟跳过"}
+            : inside
+              ? {state:"hit", reason:"IP 在网段 "+r.payload+" 内"}
+              : {state:"miss", reason:"IP 不在网段 "+r.payload+" 内"};
+        }else if(ip4 || ip6){
+          verdict = {state:"miss", reason:"输入 IP 与规则地址族不同（"+r.type+"）"};
+        }else if(r.params.indexOf("no-resolve")>=0){
+          verdict = {state:"miss", reason:"规则带 no-resolve，不解析域名，域名输入不命中此条"};
+        }else{
+          verdict = {state:"skip", reason:"域名需 DNS 解析后才能判定 "+r.type+"，本地模拟跳过"};
+        }
+        break;
+      }
+      case "DST-PORT":
+        if(portNum===null) verdict = {state:"skip", reason:"未填端口，DST-PORT 无法判定，本地模拟跳过"};
+        else verdict = portMatches(r.payload, portNum)
+          ? {state:"hit", reason:"目标端口 "+portNum+" 命中 "+r.payload}
+          : {state:"miss", reason:"目标端口 "+portNum+" 不是 "+r.payload};
+        break;
+      case "RULE-SET":
+      case "GEOSITE":
+      case "GEOIP":
+        verdict = {state:"skip", reason:"需内核规则集判定（"+r.type+" 内容本地看不到），本地模拟跳过"};
+        break;
+      default:
+        verdict = {state:"skip", reason:"需连接上下文或本地未实现该类型（"+r.type+"），本地模拟跳过"};
+    }
+    if(verdict.state==="hit"){
+      hit = {index:index, rule:raw, type:r.type, target:r.target, reason:verdict.reason};
+      break;
+    }
+    if(verdict.state==="skip") skip(index, raw, verdict.reason);
+    else miss(index, raw, verdict.reason);
+  }
+  return {
+    host:host, isIp:ip4||ip6, port:portNum, total:list.length,
+    hit:hit, missCount:missCount, missExamples:missExamples,
+    skipCount:skipCount, skipExamples:skipExamples
+  };
+}
+function doSimulate(k){
+  var box = $(k+"-simResult");
+  var wc = getWorkingConfig(k);
+  if(!wc.text){
+    box.innerHTML = '<div class="sim-hit warn">本页还没有配置：先在「1 配置文件」载入模板或粘贴/上传 YAML，再来模拟。</div>';
+    return;
+  }
+  var parsed = parseYaml(wc.text);
+  if(parsed.error){
+    box.innerHTML = '<div class="sim-hit fail"><b>当前配置 YAML 解析失败，无法模拟：</b>'+esc(parsed.error)+'</div>';
+    return;
+  }
+  var rules = Array.isArray(parsed.doc.rules) ? parsed.doc.rules : [];
+  var portRaw = $(k+"-simPort").value.trim();
+  var sim = simulateRules(rules, $(k+"-simInput").value, portRaw==="" ? null : Number(portRaw));
+  if(sim.error){
+    box.innerHTML = '<div class="sim-hit warn">'+esc(sim.error)+'</div>';
+    return;
+  }
+  var html = '<p class="hint" style="margin-top:12px">模拟对象：'+esc(wc.label)+'，共 '+sim.total+' 条规则；'
+    + '输入清洗为 <span class="mono">'+esc(sim.host)+'</span>'
+    + (sim.port!==null ? '，端口 '+sim.port : '，未填端口')+'。</p>';
+  if(hasUnappliedChanges(k))
+    html += '<div class="sim-hit warn">⚠ 本页有<b>未应用改动</b>，模拟按上面这份配置进行，未应用的填写（如刚加的自定义分流）不在内。先点「应用并检查」再模拟更准。</div>';
+  if(!rules.length){
+    html += '<div class="sim-hit fail"><b>这份配置没有 rules</b>，无从模拟命中。</div>';
+    box.innerHTML = html;
+    return;
+  }
+  if(sim.hit){
+    var conditional = sim.skipCount>0;
+    html += '<div class="sim-hit '+(conditional?"warn":"pass")+'">'
+      + '<b>第 '+sim.hit.index+' 条命中 → '+esc(sim.hit.target||"（规则未写目标组）")+'</b>'
+      + '<span class="rule-text">'+esc(sim.hit.rule)+'</span>'
+      + esc(sim.hit.reason)+'。'
+      + (conditional
+          ? '<br>⚠ 前面有 '+sim.skipCount+' 条本地无法判定的规则被跳过（见下方）：若其中任一条在内核里实际命中，真实结果会与这里不同。'
+          : '')
+      + '</div>';
+  }else{
+    html += '<div class="sim-hit fail"><b>没有规则命中</b>（这份配置没有 MATCH 兜底，或兜底之前的规则全未命中）。'
+      + (sim.skipCount ? '另有 '+sim.skipCount+' 条本地无法判定的规则被跳过，真实结果可能由它们决定。' : '')
+      + '</div>';
+  }
+  if(sim.skipExamples.length){
+    html += '<h3 class="sub-h">本地无法判定、已跳过的规则（'+sim.skipCount+' 条'
+      +(sim.skipCount>sim.skipExamples.length ? '，只列前 '+sim.skipExamples.length+' 条' : '')+'）</h3>'
+      + '<ul class="sim-list">'
+      + sim.skipExamples.map(function(s){
+          return '<li>第 '+s.index+' 条 <span class="mono">'+esc(s.rule)+'</span> —— '+esc(s.reason)+'</li>';
+        }).join("")
+      + '</ul>';
+  }
+  if(sim.missExamples.length){
+    html += '<h3 class="sub-h">命中前已判定未命中的规则（共 '+sim.missCount+' 条'
+      +(sim.missCount>sim.missExamples.length ? '，只列前 '+sim.missExamples.length+' 条' : '')+'）</h3>'
+      + '<ul class="sim-list">'
+      + sim.missExamples.map(function(s){
+          return '<li>第 '+s.index+' 条 <span class="mono">'+esc(s.rule)+'</span> —— '+esc(s.reason)+'</li>';
+        }).join("")
+      + '</ul>';
+  }
+  box.innerHTML = html;
+}
+
+/* ============ 配置对比（只读，不改配置）============
+   A 旧 B 新：provider 增删/URL 变化（只显示域名+打码路径）、静态节点名
+   增删、同名节点字段变化、策略组增删及成员变化、rules 增删（标注位置）、
+   顶层 mode/tun/dns 变化。解析失败报行号。 */
+function maskedUrlPath(u){
+  if(isPlaceholderUrl(u)) return "占位链接（未填）";
+  try{
+    var url = new URL(String(u).trim());
+    /* 路径段默认全打码（短 token/用户名式段也可能是凭据），
+       只保留无敏感性的通用段与文件扩展名 */
+    var keepSeg = {"api":1,"v1":1,"v2":1,"subscribe":1,"sub":1,"link":1,"client":1};
+    var path = url.pathname.split("/").map(function(seg){
+      if(!seg) return seg;
+      if(keepSeg[seg.toLowerCase()]) return seg;
+      var ext = seg.match(/\.(ya?ml|txt|json)$/i);
+      return ext ? "•••"+ext[0].toLowerCase() : "•••";
+    }).join("/");
+    return url.protocol+"//"+url.host+path+(url.search ? "?•••" : "");
+  }catch(e){
+    return "链接已填（无法解析，已隐藏）";
+  }
+}
+function compareConfigs(textA, textB){
+  var pa = parseYaml(textA);
+  if(pa.error) return {error:"A（旧配置）解析失败："+pa.error};
+  var pb = parseYaml(textB);
+  if(pb.error) return {error:"B（新配置）解析失败："+pb.error};
+  var a = pa.doc, b = pb.doc;
+  function objMap(v){ return (v && typeof v==="object" && !Array.isArray(v)) ? v : {}; }
+  function nameMap(list){
+    var m = {};
+    (Array.isArray(list) ? list : []).forEach(function(it){
+      if(it && it.name!=null) m[String(it.name)] = it;
+    });
+    return m;
+  }
+  function strList(v){
+    return (Array.isArray(v) ? v : []).map(function(x){ return String(x); });
+  }
+  function diffKeys(ma, mb){
+    return {
+      added:Object.keys(mb).filter(function(n){ return !(n in ma); }),
+      removed:Object.keys(ma).filter(function(n){ return !(n in mb); }),
+      common:Object.keys(ma).filter(function(n){ return n in mb; })
+    };
+  }
+  function diffList(la, lb){
+    var inA = {}, inB = {};
+    la.forEach(function(x){ inA[x] = 1; });
+    lb.forEach(function(x){ inB[x] = 1; });
+    return {
+      added:lb.filter(function(x){ return !inA[x]; }),
+      removed:la.filter(function(x){ return !inB[x]; })
+    };
+  }
+
+  /* proxy-providers */
+  var provA = objMap(a["proxy-providers"]), provB = objMap(b["proxy-providers"]);
+  var provDiff = diffKeys(provA, provB);
+  var provChanged = [];
+  provDiff.common.forEach(function(name){
+    var x = objMap(provA[name]), y = objMap(provB[name]);
+    var notes = [];
+    if(String(x.url==null?"":x.url) !== String(y.url==null?"":y.url))
+      notes.push("URL 变化："+maskedUrlPath(x.url)+" → "+maskedUrlPath(y.url));
+    if(String(x.type==null?"":x.type) !== String(y.type==null?"":y.type))
+      notes.push("type："+(x.type||"（无）")+" → "+(y.type||"（无）"));
+    if(notes.length) provChanged.push({name:name, notes:notes});
+  });
+
+  /* proxies 静态节点 */
+  var proxyA = nameMap(a.proxies), proxyB = nameMap(b.proxies);
+  var proxyDiff = diffKeys(proxyA, proxyB);
+  var proxyChanged = [];
+  proxyDiff.common.forEach(function(name){
+    var fields = ["type","server","port"].filter(function(f){
+      return String(proxyA[name][f]==null?"":proxyA[name][f])
+          !== String(proxyB[name][f]==null?"":proxyB[name][f]);
+    });
+    if(fields.length) proxyChanged.push({name:name, fields:fields});
+  });
+
+  /* proxy-groups */
+  var groupA = nameMap(a["proxy-groups"]), groupB = nameMap(b["proxy-groups"]);
+  var groupDiff = diffKeys(groupA, groupB);
+  var groupChanged = [];
+  groupDiff.common.forEach(function(name){
+    var x = groupA[name], y = groupB[name], notes = [];
+    var members = diffList(strList(x.proxies), strList(y.proxies));
+    members.added.forEach(function(m){ notes.push("成员 + "+m); });
+    members.removed.forEach(function(m){ notes.push("成员 − "+m); });
+    var uses = diffList(strList(x.use), strList(y.use));
+    uses.added.forEach(function(m){ notes.push("use + "+m); });
+    uses.removed.forEach(function(m){ notes.push("use − "+m); });
+    if(String(x.type==null?"":x.type) !== String(y.type==null?"":y.type))
+      notes.push("type："+(x.type||"（无）")+" → "+(y.type||"（无）"));
+    if(String(x.filter==null?"":x.filter) !== String(y.filter==null?"":y.filter))
+      notes.push("filter 有变化");
+    if(String(x["exclude-filter"]==null?"":x["exclude-filter"])
+        !== String(y["exclude-filter"]==null?"":y["exclude-filter"]))
+      notes.push("exclude-filter 有变化");
+    if(notes.length) groupChanged.push({name:name, notes:notes});
+  });
+
+  /* rules：多重集增删（标注在各自文件中的位置）+ 顺序变化提示 */
+  var rulesA = strList(a.rules), rulesB = strList(b.rules);
+  function countMap(list){
+    var m = {};
+    list.forEach(function(r){ m[r] = (m[r]||0)+1; });
+    return m;
+  }
+  var remainA = countMap(rulesA), rulesAdded = [];
+  rulesB.forEach(function(r, i){
+    if(remainA[r]>0) remainA[r]--;
+    else rulesAdded.push({rule:r, index:i+1});
+  });
+  var remainB = countMap(rulesB), rulesRemoved = [];
+  rulesA.forEach(function(r, i){
+    if(remainB[r]>0) remainB[r]--;
+    else rulesRemoved.push({rule:r, index:i+1});
+  });
+  var rulesOrderChanged = !rulesAdded.length && !rulesRemoved.length
+    && rulesA.join("\n") !== rulesB.join("\n");
+
+  /* 顶层关键字段 */
+  function describeTun(doc){
+    if(!doc.tun || typeof doc.tun!=="object") return "无 tun";
+    return "有 tun（enable: "+(doc.tun.enable==null ? "未写" : String(doc.tun.enable))+"）";
+  }
+  function describeDns(doc){
+    if(!doc.dns || typeof doc.dns!=="object") return "无 dns";
+    return "有 dns（enable: "+(doc.dns.enable==null ? "未写" : String(doc.dns.enable))+"）";
+  }
+  var topChanges = [];
+  var modeA = a.mode==null ? "（无 mode）" : String(a.mode);
+  var modeB = b.mode==null ? "（无 mode）" : String(b.mode);
+  if(modeA!==modeB) topChanges.push("mode："+modeA+" → "+modeB);
+  if(describeTun(a)!==describeTun(b)) topChanges.push("tun："+describeTun(a)+" → "+describeTun(b));
+  if(describeDns(a)!==describeDns(b)) topChanges.push("dns："+describeDns(a)+" → "+describeDns(b));
+
+  var total = provDiff.added.length+provDiff.removed.length+provChanged.length
+    + proxyDiff.added.length+proxyDiff.removed.length+proxyChanged.length
+    + groupDiff.added.length+groupDiff.removed.length+groupChanged.length
+    + rulesAdded.length+rulesRemoved.length+(rulesOrderChanged?1:0)+topChanges.length;
+  return {
+    providers:{added:provDiff.added, removed:provDiff.removed, changed:provChanged},
+    proxies:{added:proxyDiff.added, removed:proxyDiff.removed, changed:proxyChanged},
+    groups:{added:groupDiff.added, removed:groupDiff.removed, changed:groupChanged},
+    rules:{added:rulesAdded, removed:rulesRemoved, orderChanged:rulesOrderChanged,
+           countA:rulesA.length, countB:rulesB.length},
+    topChanges:topChanges,
+    total:total
+  };
+}
+function doConfigCompare(){
+  var box = $("cmpResult");
+  var textA = $("cmpA").value, textB = $("cmpB").value;
+  if(!textA.trim() || !textB.trim()){
+    box.innerHTML = '<div class="sim-hit warn">A、B 两边都要有 YAML 才能对比：粘贴全文，或点「上传文件」/「载入当前菜单配置」。</div>';
+    return;
+  }
+  var r = compareConfigs(textA, textB);
+  if(r.error){
+    box.innerHTML = '<div class="sim-hit fail"><b>无法对比：</b>'+esc(r.error)+'</div>';
+    return;
+  }
+  if(!r.total){
+    box.innerHTML = '<div class="sim-hit pass"><b>对比范围内无差异</b>：订阅、静态节点、策略组、规则与 mode/tun/dns 都一致。</div>';
+    return;
+  }
+  function listHtml(lines){
+    if(!lines.length) return '<p class="cmp-none">无变化</p>';
+    var shown = lines.slice(0, 50);
+    return '<ul class="cmp-list">'
+      + shown.map(function(l){ return '<li class="'+l.cls+'">'+esc(l.text)+'</li>'; }).join("")
+      + (lines.length>shown.length ? '<li>…还有 '+(lines.length-shown.length)+' 项未列出</li>' : "")
+      + '</ul>';
+  }
+  function section(title, lines){
+    return '<div class="cmp-sec"><h3>'+esc(title)+'</h3>'+listHtml(lines)+'</div>';
+  }
+  var provLines = []
+    .concat(r.providers.added.map(function(n){ return {cls:"cmp-add", text:"+ 新增订阅 provider："+n}; }))
+    .concat(r.providers.removed.map(function(n){ return {cls:"cmp-del", text:"− 删除订阅 provider："+n}; }))
+    .concat(r.providers.changed.map(function(c){
+      return {cls:"cmp-chg", text:"~ "+c.name+"："+c.notes.join("；")};
+    }));
+  var proxyLines = []
+    .concat(r.proxies.added.map(function(n){ return {cls:"cmp-add", text:"+ 新增静态节点："+n}; }))
+    .concat(r.proxies.removed.map(function(n){ return {cls:"cmp-del", text:"− 删除静态节点："+n}; }))
+    .concat(r.proxies.changed.map(function(c){
+      return {cls:"cmp-chg", text:"~ 同名节点 "+c.name+" 的 "+c.fields.join(" / ")+" 有变化"};
+    }));
+  var groupLines = []
+    .concat(r.groups.added.map(function(n){ return {cls:"cmp-add", text:"+ 新增策略组："+n}; }))
+    .concat(r.groups.removed.map(function(n){ return {cls:"cmp-del", text:"− 删除策略组："+n}; }))
+    .concat(r.groups.changed.map(function(c){
+      return {cls:"cmp-chg", text:"~ "+c.name+"："+c.notes.join("；")};
+    }));
+  var ruleLines = []
+    .concat(r.rules.added.map(function(x){
+      return {cls:"cmp-add", text:"+ B 第 "+x.index+" 条新增："+x.rule};
+    }))
+    .concat(r.rules.removed.map(function(x){
+      return {cls:"cmp-del", text:"− A 第 "+x.index+" 条已删除："+x.rule};
+    }));
+  if(r.rules.orderChanged)
+    ruleLines.push({cls:"cmp-chg", text:"~ 规则集合相同，但顺序有变化（顺序决定命中优先级）"});
+  box.innerHTML = '<div class="sim-hit warn" style="margin-top:14px"><b>共 '+r.total+' 处变化</b>'
+    + '（规则 A '+r.rules.countA+' 条 → B '+r.rules.countB+' 条）。订阅链接已打码，只显示域名与路径。</div>'
+    + section("订阅 proxy-providers", provLines)
+    + section("静态节点 proxies", proxyLines)
+    + section("策略组 proxy-groups", groupLines)
+    + section("规则 rules", ruleLines)
+    + section("顶层关键字段 mode / tun / dns",
+        r.topChanges.map(function(t){ return {cls:"cmp-chg", text:"~ "+t}; }));
+}
+function initCompare(){
+  function loadFileInto(file, targetId){
+    if(!file) return;
+    var reader = new FileReader();
+    reader.onload = function(){
+      $(targetId).value = String(reader.result||"");
+      showMsg("已把文件「"+file.name+"」读入对比区，只在本页处理。", true);
+    };
+    reader.onerror = function(){ showMsg("文件读取失败，请改用粘贴文本。", false); };
+    reader.readAsText(file);
+  }
+  $("cmpFileABtn").addEventListener("click", function(){ $("cmpFileA").click(); });
+  $("cmpFileBBtn").addEventListener("click", function(){ $("cmpFileB").click(); });
+  $("cmpFileA").addEventListener("change", function(){
+    loadFileInto($("cmpFileA").files[0], "cmpA"); $("cmpFileA").value = "";
+  });
+  $("cmpFileB").addEventListener("change", function(){
+    loadFileInto($("cmpFileB").files[0], "cmpB"); $("cmpFileB").value = "";
+  });
+  function loadCurrent(targetId, side){
+    var wc = getWorkingConfig(currentTab);
+    if(!wc.text){
+      showMsg("当前菜单还没有配置可载入：先载入模板/粘贴 YAML，或应用生成后再载入对比区。", false);
+      return;
+    }
+    $(targetId).value = wc.text;
+    showMsg("已把当前菜单的"+wc.label+"载入对比区 "+side+"。", true);
+  }
+  $("cmpLoadA").addEventListener("click", function(){ loadCurrent("cmpA", "A"); });
+  $("cmpLoadB").addEventListener("click", function(){ loadCurrent("cmpB", "B"); });
+  $("cmpBtn").addEventListener("click", doConfigCompare);
+  $("cmpClear").addEventListener("click", function(){
+    $("cmpA").value = ""; $("cmpB").value = ""; $("cmpResult").innerHTML = "";
+  });
+}
+
 /* ============ 应用修改 ============ */
-function applyChanges(originalText, subs, statics, lan, opts, singles){
+function applyChanges(originalText, subs, statics, lan, opts, singles, customRows){
   opts = opts || {};
   if(opts.subs===false) subs = [];
   if(opts.statics===false) statics = [];
@@ -2039,6 +2705,100 @@ function applyChanges(originalText, subs, statics, lan, opts, singles){
   var directTarget = allNames["🌐 本机·本地直连"] ? "🌐 本机·本地直连"
     : (allNames["🎯 全球直连"] ? "🎯 全球直连" : "DIRECT");
 
+  /* --- 自定义分流：整体替换托管区块（幂等，改/删行不残留）---
+     customRows 为 null 表示本功能未启用（顶部开关未勾选），原文托管区块原样保留；
+     为空数组表示界面已删光，应用后移除旧区块。未填且原文无区块时不产生任何改动，
+     输出与升级前逐字一致。 */
+  var customInsertEnd = -1;
+  if(customRows!=null && opts.custom!==false){
+    var cRows = normalizeCustomRows(customRows);
+    var cBlocks = findCustomBlocks(lines);
+    var oldCustom = [];
+    cBlocks.forEach(function(b){ b.rules.forEach(function(r){ oldCustom.push(r); }); });
+    if(cRows.length || cBlocks.length){
+      var knownTargets = {};
+      effectiveGroupNames.forEach(function(n){ knownTargets[n]=true; });
+      det.proxies.forEach(function(p){ if(p && p.name) knownTargets[p.name]=true; });
+      ["DIRECT","REJECT","REJECT-DROP","PASS"].forEach(function(n){ knownTargets[n]=true; });
+      var seenKey = {}, validCustom = [];
+      cRows.forEach(function(r){
+        if(!validDomainName(r.domain)){
+          skipped.push("自定义分流域名不合法，未写入：「"+r.raw+"」"
+            +(r.domain && r.domain!==r.raw ? "（清洗后为「"+r.domain+"」）" : "")
+            +"。只填域名或粘贴完整网址，如 pickle.com 或 https://pickle.com/en；IP/网段请用直连规则。");
+          return;
+        }
+        if(!r.target){
+          skipped.push("自定义分流「"+r.domain+"」未选目标策略组，未写入。先在下拉里选组（如 🤖 AI服务）。");
+          return;
+        }
+        if(!knownTargets[r.target]){
+          skipped.push("自定义分流「"+r.domain+"」的目标组「"+r.target+"」在当前配置中不存在，未写入这条规则（写进去会让规则目标断裂）。请改选下拉里现有的组。");
+          return;
+        }
+        var key = r.type+","+r.domain;
+        if(seenKey[key]){
+          skipped.push("自定义分流重复："+key+" 已有一条指向「"+seenKey[key].target+"」，后面这条指向「"+r.target+"」不会写入（规则从上往下先命中先生效）。");
+          return;
+        }
+        seenKey[key] = r;
+        validCustom.push(r);
+      });
+      /* 原文里非托管的相同规则：不重复插入，界面删行也不会删它 */
+      var outsideRules = {};
+      det.rules.forEach(function(r){ var s=String(r).trim(); outsideRules[s]=(outsideRules[s]||0)+1; });
+      oldCustom.forEach(function(r){ var s=customRuleString(r); if(outsideRules[s]) outsideRules[s]--; });
+      var toInsertCustom = [], alreadyOutside = [];
+      validCustom.forEach(function(r){
+        if(outsideRules[customRuleString(r)]>0) alreadyOutside.push(r);
+        else toInsertCustom.push(r);
+      });
+      if(toInsertCustom.length && !sectionRange(lines, "rules")){
+        skipped.push("原文没有 rules 区块，自定义分流未插入："
+          + toInsertCustom.map(customRuleString).join("；"));
+        toInsertCustom = [];
+      }
+      /* 先移除旧托管区块（从后往前删，行号不串），再按当前行整体写入 */
+      for(var bi=cBlocks.length-1; bi>=0; bi--)
+        lines.splice(cBlocks[bi].start, cBlocks[bi].end-cBlocks[bi].start);
+      if(toInsertCustom.length){
+        var rangeC = sectionRange(lines, "rules");
+        var atC = rangeC.start+1;
+        while(atC<rangeC.end && /^\s*-\s*DST-PORT,(53|853),/.test(lines[atC])) atC++;
+        var indentC = "  ";
+        for(var ii=rangeC.start+1; ii<rangeC.end; ii++){
+          var mC = lines[ii].match(/^(\s*)-/);
+          if(mC){ indentC = mC[1]; break; }
+        }
+        /* 区块后留一空行：即使结束标记被误删，识别时也在空行处停住，
+           不会把紧跟的直连 DOMAIN-SUFFIX 规则误吞进托管区块 */
+        var blockLines = [indentC+CUSTOM_BLOCK_START]
+          .concat(toInsertCustom.map(function(r){ return indentC+"- "+customRuleString(r); }))
+          .concat([indentC+CUSTOM_BLOCK_END, ""]);
+        lines.splice.apply(lines, [atC,0].concat(blockLines));
+        customInsertEnd = atC + blockLines.length;
+      }
+      var oldSet = {}, newSet = {};
+      oldCustom.forEach(function(r){ oldSet[customRuleString(r)] = r; });
+      validCustom.forEach(function(r){ newSet[customRuleString(r)] = r; });
+      var addedC = toInsertCustom.filter(function(r){ return !oldSet[customRuleString(r)]; });
+      var removedC = oldCustom.filter(function(r){ return !newSet[customRuleString(r)]; });
+      function describeC(r){ return r.type+","+r.domain+" → "+r.target; }
+      if(addedC.length)
+        changes.push("rules 优先区新增自定义分流 "+addedC.length+" 条（顺序：DST-PORT 之后、直连规则之前、模板原有规则之前）："
+          + addedC.map(describeC).join("；"));
+      if(removedC.length)
+        changes.push("已删除自定义分流 "+removedC.length+" 条（界面删行/改域名/改目标组后旧规则不残留）："
+          + removedC.map(describeC).join("；"));
+      if(toInsertCustom.length && !addedC.length && !removedC.length)
+        changes.push("自定义分流 "+toInsertCustom.length+" 条已在 rules 优先区，未重复叠加："
+          + toInsertCustom.map(describeC).join("；"));
+      if(alreadyOutside.length)
+        changes.push("自定义分流已存在于原文 rules（非工具托管），未重复插入："
+          + alreadyOutside.map(describeC).join("；")+"。界面删行不会删除原文这条。");
+    }
+  }
+
   if(lan.optRules && (lan.domains.length || lan.cidrs.length)){
     var range = sectionRange(lines, "rules");
     if(!range){
@@ -2059,6 +2819,7 @@ function applyChanges(originalText, subs, statics, lan, opts, singles){
       if(newRules.length){
         var at = range.start+1;
         while(at<range.end && /^\s*-\s*DST-PORT,(53|853),/.test(lines[at])) at++;
+        if(customInsertEnd>at) at = customInsertEnd; /* 顺序：DST-PORT → 自定义分流 → 直连 */
         var indent = "  ";
         var m = (lines[range.start+1]||"").match(/^(\s*)-/);
         if(m) indent = m[1];
@@ -2636,6 +3397,103 @@ function runChecks(text, subs, statics, lan, label, opts){
     }
   }
 
+  /* 自定义分流逐条校验：域名格式、目标组存在、重复、被更靠前规则覆盖 */
+  if(opts.customRows!=null){
+    var cRows2 = normalizeCustomRows(opts.customRows);
+    var ruleStrings = det.rules.map(function(r){ return String(r).trim(); });
+    var seenC = {};
+    cRows2.forEach(function(r){
+      var labelC = "自定义分流 "+r.type+","+r.domain+" → "+(r.target||"（未选组）");
+      if(!validDomainName(r.domain)){
+        add("fail", "自定义分流域名格式不合法：「"+r.raw+"」",
+          (r.domain && r.domain!==r.raw ? "清洗后为「"+r.domain+"」。" : "")
+          +"只填域名或粘贴完整网址（如 https://pickle.com/en 会提取 pickle.com）；IP/网段请用直连规则。应用时这条不会写入。");
+        return;
+      }
+      if(r.domain.indexOf(".")<0)
+        add("warn", "自定义分流域名「"+r.domain+"」没有后缀",
+          "它只匹配主机名 "+r.domain+" 本身，不会匹配 "+r.domain+".com 之类的网站。确认不是漏写了 .com 等后缀。");
+      if(!r.target){
+        add("fail", "自定义分流「"+r.domain+"」未选目标策略组",
+          "在下拉里选一个组（如 🤖 AI服务）后再应用；未选组时这条不会写入。");
+        return;
+      }
+      if(!known[r.target]){
+        add("fail", "自定义分流目标组不存在：「"+r.target+"」",
+          r.domain+" 想走的组在当前配置里没有，应用时不会写入这条规则（避免规则目标断裂）。"
+          +"请改选下拉里现有的组；若组名刚改过，重新导入配置刷新下拉。");
+        return;
+      }
+      var keyC = r.type+","+r.domain;
+      if(seenC[keyC]){
+        add("warn", "自定义分流重复："+keyC,
+          "前面已有一条指向「"+seenC[keyC].target+"」，规则从上往下先命中先生效，这条指向「"+r.target+"」不会写入。");
+        return;
+      }
+      seenC[keyC] = r;
+      var ruleStr = customRuleString(r);
+      var idxs = [];
+      ruleStrings.forEach(function(s2, i){ if(s2===ruleStr) idxs.push(i); });
+      /* 被更靠前规则覆盖检测（DOMAIN / DOMAIN-SUFFIX / DOMAIN-KEYWORD / MATCH） */
+      var cover = null, geoBefore = false;
+      var limit = idxs.length ? idxs[0] : ruleStrings.length;
+      for(var i2=0;i2<limit;i2++){
+        var pp = ruleStrings[i2].split(",").map(function(x){ return x.trim(); });
+        if(pp[0]==="MATCH" && idxs.length){ cover = ruleStrings[i2]; break; }
+        if((pp[0]==="GEOSITE" || pp[0]==="RULE-SET") && idxs.length) geoBefore = true;
+        if(pp[0]==="DOMAIN" && pp[1] && pp[1].toLowerCase()===r.domain && pp[2]!==r.target){
+          cover = ruleStrings[i2]; break;
+        }
+        if(pp[0]==="DOMAIN-SUFFIX" && pp[1]){
+          var suf = pp[1].toLowerCase();
+          var hitSuffix = r.domain===suf || r.domain.slice(-(suf.length+1))==="."+suf;
+          var sameRule = suf===r.domain && pp[2]===r.target && r.type==="DOMAIN-SUFFIX";
+          if(hitSuffix && !sameRule){ cover = ruleStrings[i2]; break; }
+        }
+        if(pp[0]==="DOMAIN-KEYWORD" && pp[1] && r.domain.indexOf(pp[1].toLowerCase())>=0){
+          cover = ruleStrings[i2]; break;
+        }
+      }
+      if(idxs.length>1)
+        add("warn", labelC+" 在 rules 里重复出现 "+idxs.length+" 次",
+          "重复规则只有第一条生效，其余是冗余。重新点「应用并检查」会把工具托管区块整理为一条；原文自带的那条需手动删。");
+      else if(idxs.length===1)
+        add((cover || geoBefore) ? "warn" : "pass",
+          labelC+(cover ? " 已写入，但会被更靠前规则覆盖"
+                   : (geoBefore ? " 已写入，但前面有 GEOSITE/RULE-SET 规则" : " 已在 rules 优先区生效")),
+          "位于 rules 第 "+(idxs[0]+1)+" 条（顺序：DST-PORT → 自定义分流 → 直连 → 模板原有规则）。"
+          +(cover ? "更靠前的「"+cover+"」会先命中这个域名，这条可能不生效；重新点「应用并检查」会把托管区块移到优先区。"
+             : geoBefore ? "前面的 GEOSITE/RULE-SET 本地无法判断是否包含该域名；重新点「应用并检查」会把托管区块移到优先区，排在它们前面。"
+             : "打开该网站时应在连接日志看到命中 "+ruleStr+"。"));
+      else if(opts.applied)
+        add("fail", labelC+" 未写入配置",
+          "应用后 rules 里找不到 "+ruleStr+"，请看改动清单的跳过原因后重新应用。");
+      else
+        add("warn", labelC+" 尚未写入",
+          "点「应用并检查」后会插入 rules 优先区（DST-PORT 之后、直连规则之前、模板原有规则之前）。"
+          +(cover ? "注意原文已有「"+cover+"」会先命中该域名，应用后自定义分流排在它前面才会生效。" : ""));
+      /* 与直连域名重叠：自定义分流排在直连之前，会优先 */
+      var directHit = (lan.domains||[]).filter(function(d){
+        d = String(d).toLowerCase();
+        return r.domain===d || r.domain.slice(-(d.length+1))==="."+d;
+      });
+      if(directHit.length)
+        add("warn", "自定义分流「"+r.domain+"」与直连域名「"+directHit[0]+"」重叠",
+          "自定义分流排在直连规则之前，该域名将优先走「"+r.target+"」而不是直连。不是有意的话，删掉其中一处。");
+    });
+    /* 界面已删行/改动，但配置里还留着旧的托管规则 */
+    var blocksInText = findCustomBlocks(text.replace(/\r\n/g,"\n").split("\n"));
+    var managedInText = [];
+    blocksInText.forEach(function(b){ b.rules.forEach(function(r){ managedInText.push(r); }); });
+    var desiredSet = {};
+    Object.keys(seenC).forEach(function(k2){ desiredSet[customRuleString(seenC[k2])]=true; });
+    var stale = managedInText.filter(function(r){ return !desiredSet[customRuleString(r)]; });
+    if(stale.length && !opts.applied)
+      add("warn", "配置里还有 "+stale.length+" 条工具托管的自定义分流与界面不一致",
+        stale.map(customRuleString).join("；")
+        +"。界面已删行/改动，点「应用并检查」后旧规则会被移除/替换，不会残留。");
+  }
+
   /* mode（防 Gemini 式错误：被改成 Global） */
   var mode = doc.mode;
   if(mode==null){
@@ -2819,6 +3677,157 @@ function addStaticRow(k, name, type, server, port, udp, region){
       onConfirm:function(){ el.remove(); }
     });
   });
+}
+
+
+/* ============ 自定义分流界面行 ============ */
+var customSyncSig = {phone:null, router:null};
+/* 目标组下拉来源：当前导入配置的 proxy-groups；没导入时用原版模板组名；
+   再并上已生成结果里的组（如应用时补齐的 🌍 其它地区）。两菜单各读各的。 */
+function customGroupNames(k){
+  var names = [], seen = {};
+  function collect(text){
+    if(!text || !String(text).trim()) return;
+    var p = parseYaml(text);
+    if(p.error) return;
+    detect(p.doc, text).groupNames.forEach(function(n){
+      if(!seen[n]){ seen[n]=true; names.push(n); }
+    });
+  }
+  var input = $(k+"-input");
+  collect(input ? input.value : "");
+  if(!names.length) collect(TARGETS[k].tpl());
+  collect(targetState[k] ? targetState[k].resultText : "");
+  return names;
+}
+function defaultCustomTarget(names){
+  if(names.indexOf("🤖 AI服务")>=0) return "🤖 AI服务";
+  var ai = names.filter(function(n){ return /AI|人工智能|ChatGPT|OpenAI/i.test(n); });
+  return ai.length ? ai[0] : "";
+}
+function refreshCustomTargetOptions(k){
+  var rowsBox = $(k+"-customRows");
+  if(!rowsBox) return;
+  var names = customGroupNames(k);
+  var def = defaultCustomTarget(names);
+  rowsBox.querySelectorAll(".entry").forEach(function(el){
+    var sel = el.querySelector(".custom-target");
+    var cur = sel.value;
+    if(!cur && def) cur = def;
+    var opts = ['<option value="">请选择目标组</option>'];
+    names.forEach(function(n){
+      opts.push('<option value="'+esc(n)+'"'+(n===cur?" selected":"")+'>'+esc(n)+'</option>');
+    });
+    ["DIRECT","REJECT"].forEach(function(n){
+      if(names.indexOf(n)<0)
+        opts.push('<option value="'+n+'"'+(n===cur?" selected":"")+'>'
+          +n+(n==="DIRECT"?"（直连）":"（拒绝）")+'</option>');
+    });
+    if(cur && names.indexOf(cur)<0 && cur!=="DIRECT" && cur!=="REJECT")
+      opts.push('<option value="'+esc(cur)+'" selected>'+esc(cur)+'（当前配置不存在）</option>');
+    sel.innerHTML = opts.join("");
+    sel.value = cur;
+    updateCustomRowStatus(k, el);
+  });
+  var hint = $(k+"-customHint");
+  if(hint){
+    var input = $(k+"-input");
+    hint.textContent = (!input || !input.value.trim())
+      ? "目标组下拉先按 "+TARGETS[k].tplName+" 原版模板列出；导入你的配置后会自动换成配置里的实际组名"
+        +(def ? "，并默认选中「"+def+"」" : "")+"。"
+      : (def ? "目标组已默认选中「"+def+"」，可改选其它组。"
+             : "当前配置里没找到 AI 组，请在下拉里选目标组。");
+  }
+}
+function updateCustomRowStatus(k, el){
+  var status = el.querySelector(".custom-status");
+  if(!status) return;
+  var raw = el.querySelector(".custom-domain").value;
+  var domain = cleanDomainInput(raw);
+  var type = el.querySelector(".custom-type").value;
+  var target = el.querySelector(".custom-target").value;
+  if(!raw.trim()){ status.className = "custom-status hint"; status.textContent = ""; return; }
+  if(!validDomainName(domain)){
+    status.className = "custom-status fail";
+    status.textContent = "✗ 域名不合法"
+      +(domain && domain!==raw.trim() ? "（清洗后："+domain+"）" : "")
+      +"，应用时不会写入。";
+    return;
+  }
+  if(!target){
+    status.className = "custom-status warn";
+    status.textContent = "⚠ 还没选目标策略组，选好后将写入 "+type+","+domain+",目标组。";
+    return;
+  }
+  status.className = "custom-status pass";
+  status.textContent = "✓ 将写入 "+type+","+domain+","+target
+    +(domain!==raw.trim() ? "（已从网址提取域名，路径不参与分流）" : "")
+    +(type==="DOMAIN-SUFFIX" ? "，含子域名。" : "，仅精确域名。");
+}
+function addCustomRow(k, data){
+  data = data || {};
+  var short = k==="phone" ? "手机" : "软路由";
+  var el = document.createElement("div");
+  el.className = "entry";
+  el.innerHTML =
+    '<div class="entry-top"><b>自定义分流</b><button type="button" class="small danger custom-del">删除</button></div>'
+    +'<div class="custom-grid">'
+    +'<div><label class="f">域名（可粘贴完整网址，自动提取域名）</label>'
+    +'<input type="text" class="custom-domain mono" value="'+esc(data.domain||"")+'" placeholder="pickle.com 或 https://pickle.com/en" autocomplete="off" spellcheck="false"></div>'
+    +'<div><label class="f">目标策略组</label><select class="custom-target"></select></div>'
+    +'<div><label class="f">匹配方式</label><select class="custom-type">'
+    +'<option value="DOMAIN-SUFFIX"'+(data.type!=="DOMAIN"?" selected":"")+'>DOMAIN-SUFFIX（含子域名）</option>'
+    +'<option value="DOMAIN"'+(data.type==="DOMAIN"?" selected":"")+'>DOMAIN（仅精确）</option>'
+    +'</select></div>'
+    +'</div>'
+    +'<div class="custom-status hint"></div>';
+  $(k+"-customRows").appendChild(el);
+  var domainEl = el.querySelector(".custom-domain");
+  var targetEl = el.querySelector(".custom-target");
+  if(data.target){
+    targetEl.innerHTML = '<option value="'+esc(data.target)+'" selected>'+esc(data.target)+'</option>';
+    targetEl.value = data.target;
+  }
+  domainEl.addEventListener("input", function(){ updateCustomRowStatus(k, el); });
+  domainEl.addEventListener("change", function(){
+    var cleaned = cleanDomainInput(domainEl.value);
+    if(cleaned && cleaned!==domainEl.value.trim()) domainEl.value = cleaned;
+    updateCustomRowStatus(k, el);
+  });
+  el.querySelector(".custom-type").addEventListener("change", function(){ updateCustomRowStatus(k, el); });
+  targetEl.addEventListener("change", function(){ updateCustomRowStatus(k, el); });
+  el.querySelector(".custom-del").addEventListener("click", function(){
+    var domain = cleanDomainInput(domainEl.value);
+    if(!domain){ el.remove(); updateBadges(); return; }
+    showConfirm({
+      title:"删除这条自定义分流？",
+      bodyHtml:"<p><b>"+esc(domain)+"</b> → "+esc(targetEl.value||"（未选组）")+"</p>"
+        +"<ul><li>只删除「"+short+"」页里的这一行，不影响另一个菜单。</li>"
+        +"<li>已经应用写入配置的这条规则，删行后<b>重新点「应用并检查」</b>会从导出文件里移除，不残留。</li></ul>",
+      confirmText:"删除分流行",
+      onConfirm:function(){ el.remove(); updateBadges(); }
+    });
+  });
+  refreshCustomTargetOptions(k);
+  return el;
+}
+/* 导入/粘贴配置时识别工具托管的自定义分流区块并回填界面。
+   签名与上次回填相同就不动，避免覆盖用户正在编辑的行；
+   配置里没有托管区块时保留现有行（与订阅/内网行行为一致）。 */
+function syncCustomFromConfig(k, text){
+  var blocks = findCustomBlocks(String(text||"").replace(/\r\n/g,"\n").split("\n"));
+  if(blocks.length){
+    var rules = [];
+    blocks.forEach(function(b){ b.rules.forEach(function(r){ rules.push(r); }); });
+    var sig = JSON.stringify(rules.map(customRuleString));
+    if(sig!==customSyncSig[k]){
+      customSyncSig[k] = sig;
+      $(k+"-customRows").innerHTML = "";
+      if(rules.length) rules.forEach(function(r){ addCustomRow(k, r); });
+      else addCustomRow(k, {});
+    }
+  }
+  refreshCustomTargetOptions(k);
 }
 
 /* 示例模板（通用骨架，无真实链接） */
@@ -3180,6 +4189,7 @@ function buildTarget(t){
   + '<label><input type="checkbox" id="'+k+'-opt-singles" checked>应用单个节点链接</label>'
   + '<label><input type="checkbox" id="'+k+'-opt-statics" checked>应用内网节点</label>'
   + '<label><input type="checkbox" id="'+k+'-opt-lan" checked>应用直连规则</label>'
+  + '<label><input type="checkbox" id="'+k+'-opt-custom" checked>应用自定义分流</label>'
   + '</div>'
   + '<div class="row-btns">'
   + '<button type="button" class="primary" id="'+k+'-apply">应用并检查</button>'
@@ -3225,7 +4235,7 @@ function buildTarget(t){
 
   /* 4 内网节点与直连 */
   + '<section class="card" id="'+k+'-sec-lan">'
-  + '<div class="step-head"><span class="step-num">4</span><h2>内网节点与直连</h2></div>'
+  + '<div class="step-head"><span class="step-num">4</span><h2>内网节点、直连与自定义分流</h2></div>'
   + '<p class="step-desc">'
   + (k==="phone"
       ? '内网节点按出口地区归类：选美国等地区进对应地区组，同时保留总模式/业务组；选「其它」进 ALL·其它地区。韩国在 Surfing 没有对应组，进 ALL·其它地区并在报告注明。不加入 ALL·延迟最低自动测速组。改地区后重新应用会自动把引用从旧地区组移到新地区组，不重复添加节点。名称留空的行会被跳过。'
@@ -3256,6 +4266,15 @@ function buildTarget(t){
         + '<label><input type="checkbox" id="'+k+'-optTun" checked>TUN 加 route-exclude-address 网段</label>'
       : '')
   + '</div>'
+  + '<h3 class="sub-h">自定义分流（指定网站走指定策略组）</h3>'
+  + '<p class="step-desc">把某个网站指定走到某个策略组，如 <span class="mono">pickle.com → 🤖 AI服务</span>。'
+  + '域名可直接粘贴网址（<span class="mono">https://pickle.com/en</span> 自动提取 <span class="mono">pickle.com</span>，路径不参与分流，整个域名含子域名走目标组）。'
+  + '应用时插入 rules 优先区（顺序：DST-PORT → 自定义分流 → 直连 → 模板原有规则），导出 YAML 直接带规则，不用再去 '
+  + (k==="router" ? 'OpenClash 覆写设置里加自定义规则。' : '客户端里另加规则。')
+  + '只作用于本页，手机/软路由各填各的；删行或改域名/目标组后重新应用，旧规则自动移除/替换，不残留。不填时生成结果与之前完全一致。</p>'
+  + '<div id="'+k+'-customRows"></div>'
+  + '<button type="button" class="small" id="'+k+'-addCustomBtn">＋ 再加一条自定义分流</button>'
+  + '<p class="hint" id="'+k+'-customHint"></p>'
   + '</section>'
 
   /* 5 节点管理 */
@@ -3282,6 +4301,18 @@ function buildTarget(t){
   + '<div class="step-head"><span class="step-num">6</span><h2>检查报告</h2></div>'
   + '<div id="'+k+'-report"><p class="empty">还没有检查结果。载入模板/原文、填好订阅后，点底部「应用并检查」。</p></div>'
   + '<h3 class="sub-h">改动清单与未改动确认</h3><div id="'+k+'-changes"><p class="empty">应用后这里会列出本次改动，以及 mode / tun / 槽位名等未改动确认。</p></div>'
+  + '<h3 class="sub-h">规则命中模拟（只读）</h3>'
+  + '<p class="step-desc">输入域名、完整网址或 IP，按本页当前配置（已应用的预览优先）的 rules 顺序逐条模拟，告诉你会命中哪条规则、走哪个策略组。'
+  + '<span class="mono">RULE-SET / GEOSITE / GEOIP</span> 这类规则集内容本地看不到，会明确标注跳过，绝不假装判定。只读模拟，不改配置。</p>'
+  + '<div class="sim-grid">'
+  + '<div><label class="f" for="'+k+'-simInput">域名 / 网址 / IP</label>'
+  + '<input type="text" id="'+k+'-simInput" class="mono" placeholder="pickle.com 或 https://pickle.com/en 或 192.168.5.35" autocomplete="off" spellcheck="false"></div>'
+  + '<div><label class="f" for="'+k+'-simPort">端口（可选）</label>'
+  + '<input type="number" id="'+k+'-simPort" class="mono" value="443" min="1" max="65535"></div>'
+  + '<button type="button" class="primary sim-go" id="'+k+'-simBtn">模拟命中</button>'
+  + '</div>'
+  + '<p class="hint">端口默认 443（https）；清空端口则 DST-PORT 规则无法判定，会标注跳过。自定义分流/直连改完记得先「应用并检查」，模拟才包含新规则。</p>'
+  + '<div id="'+k+'-simResult"></div>'
   + '</section>'
 
   /* 7 预览导出 */
@@ -3356,6 +4387,7 @@ function buildTarget(t){
   $(k+"-optSinglePrefix").addEventListener("change", function(){ renderSinglePreview(k); });
   $(k+"-singleLinks").addEventListener("input", updateBadges);
   $(k+"-addStaticBtn").addEventListener("click", function(){ addStaticRow(k, "", "", "", "", false); });
+  $(k+"-addCustomBtn").addEventListener("click", function(){ addCustomRow(k, {}); });
   $(k+"-copy").addEventListener("click", function(){
     guardExport(k, "复制", function(){
       var text = targetState[k].resultText;
@@ -3447,6 +4479,10 @@ function buildTarget(t){
     var btn = e.target.closest ? e.target.closest("[data-fix]") : null;
     if(btn) doFix(k, btn.getAttribute("data-fix"));
   });
+  $(k+"-simBtn").addEventListener("click", function(){ doSimulate(k); });
+  $(k+"-simInput").addEventListener("keydown", function(e){
+    if(e.key==="Enter"){ e.preventDefault(); doSimulate(k); }
+  });
   $(k+"-block-apply").addEventListener("click", function(){ doBlockKeywords(k); });
   $(k+"-manage-report").addEventListener("click", function(){ scrollToSection(k, "report"); });
   /* 任意填写变化后刷新「未应用」标记（徽标/底部栏/导出区提示） */
@@ -3461,7 +4497,7 @@ function clearTarget(k){
   var short = k==="phone" ? "手机" : "软路由";
   showConfirm({
     title:"清空「"+short+"」这一页？",
-    bodyHtml:"<p>将清空本页的 YAML 原文、订阅链接、单个节点链接、原文比对清单与检查结果，<b>不影响另一个菜单</b>。内网节点行与直连规则保留。</p>",
+    bodyHtml:"<p>将清空本页的 YAML 原文、订阅链接、单个节点链接、原文比对清单与检查结果，<b>不影响另一个菜单</b>。内网节点行、直连规则与自定义分流保留。</p>",
     confirmText:"清空本页",
     onConfirm:function(){
       $(k+"-input").value = "";
@@ -3499,10 +4535,11 @@ function clearTarget(k){
 function refreshDetect(k){
   var text = $(k+"-input").value;
   var box = $(k+"-chips");
-  if(!text.trim()){ box.innerHTML=""; renderNodeManager(k); return; }
+  if(!text.trim()){ box.innerHTML=""; syncCustomFromConfig(k, ""); renderNodeManager(k); return; }
   var p = parseYaml(text);
   if(p.error){
     box.innerHTML = '<span class="chip warn">语法错误：'+esc(p.error)+'</span>';
+    refreshCustomTargetOptions(k);
     renderNodeManager(k);
     return;
   }
@@ -3518,6 +4555,7 @@ function refreshDetect(k){
     + '<span class="chip">静态节点 '+d.proxies.length+' 个</span>';
   if(slots.length) html += '<span class="chip">'+esc(slots.join("、"))+'</span>';
   box.innerHTML = html;
+  syncCustomFromConfig(k, text);
   renderNodeManager(k);
 }
 
@@ -3532,7 +4570,10 @@ function inputSnapshot(k){
   var singleEl = $(k+"-singleLinks");
   return JSON.stringify({
     src: input.value,
-    opts: [chk("opt-subs"), chk("opt-singles"), chk("opt-statics"), chk("opt-lan")],
+    opts: [chk("opt-subs"), chk("opt-singles"), chk("opt-statics"), chk("opt-lan"), chk("opt-custom")],
+    custom: normalizeCustomRows(readCustomRows(k)).map(function(r){
+      return [r.type, r.domain, r.target];
+    }),
     subs: readSubRows(k),
     statics: readStaticRows(k),
     lan: readLan(k),
@@ -3571,7 +4612,7 @@ function guardExport(k, actionLabel, proceed){
       showConfirm({
         title:"还没应用过，先应用再"+actionLabel+"？",
         bodyHtml:"<p>「"+esc(TARGETS[k].title)+"」还没有生成过文件。点「先应用再"+actionLabel
-          +"」会把当前填写（订阅、单节点、内网节点、直连规则）全部写入并检查，然后自动"+actionLabel+"。</p>",
+          +"」会把当前填写（订阅、单节点、内网节点、直连规则、自定义分流）全部写入并检查，然后自动"+actionLabel+"。</p>",
         confirmText:"先应用再"+actionLabel,
         onConfirm:function(){ if(doApplyTarget(k, false)) proceed(); }
       });
@@ -3621,7 +4662,8 @@ function effectiveInputs(k){
     subs: $(k+"-opt-subs").checked,
     statics: $(k+"-opt-statics").checked,
     singles: $(k+"-opt-singles").checked,
-    lan: $(k+"-opt-lan").checked
+    lan: $(k+"-opt-lan").checked,
+    custom: $(k+"-opt-custom").checked
   };
   var singles = opts.singles ? readSingleNodes(k) : [];
   return {
@@ -3631,7 +4673,8 @@ function effectiveInputs(k){
     singles: singles,
     singleRows: opts.singles ? singleStates[k].rows.slice() : [],
     lan: opts.lan ? readLan(k)
-      : {domains:[],cidrs:[],gateway:"",optRules:false,optFakeIp:false,optSniffer:false,optGateway:false,optTun:false}
+      : {domains:[],cidrs:[],gateway:"",optRules:false,optFakeIp:false,optSniffer:false,optGateway:false,optTun:false},
+    customRows: opts.custom ? readCustomRows(k) : null
   };
 }
 function requireTargetYaml(k){
@@ -3648,7 +4691,8 @@ function doCheckTarget(k, scroll){
   var text = requireTargetYaml(k); if(text==null) return false;
   var inp = effectiveInputs(k);
   renderReport(runChecks(text, inp.subs, inp.statics, inp.lan, "原文检查",
-               {target:k, applied:false, singles:inp.singles, singleRows:inp.singleRows}),
+               {target:k, applied:false, singles:inp.singles, singleRows:inp.singleRows,
+                customRows:inp.customRows}),
                TARGETS[k].title+" · 原文检查报告", k);
   if(scroll) scrollToSection(k, "report");
   return true;
@@ -3656,10 +4700,11 @@ function doCheckTarget(k, scroll){
 function doApplyTarget(k, scroll){
   var text = requireTargetYaml(k); if(text==null) return false;
   var inp = effectiveInputs(k);
-  var applied = applyChanges(text, inp.subs, inp.statics, inp.lan, inp.opts, inp.singles);
+  var applied = applyChanges(text, inp.subs, inp.statics, inp.lan, inp.opts, inp.singles, inp.customRows);
   if(applied.error){
     renderReport(runChecks(text, inp.subs, inp.statics, inp.lan, "原文检查",
-                 {target:k, applied:false, singles:inp.singles, singleRows:inp.singleRows}),
+                 {target:k, applied:false, singles:inp.singles, singleRows:inp.singleRows,
+                  customRows:inp.customRows}),
                  TARGETS[k].title+" · 原文检查报告", k);
     showMsg(TARGETS[k].title+" 原文 YAML 语法有误，未做修改："+applied.error, false);
     if(scroll) scrollToSection(k, "report");
@@ -3687,8 +4732,10 @@ function doApplyTarget(k, scroll){
   }
   $(k+"-changes").innerHTML = html;
   renderReport(runChecks(applied.text, inp.subs, inp.statics, inp.lan, "修改后配置",
-               {target:k, applied:true, singles:inp.singles, singleRows:inp.singleRows}),
+               {target:k, applied:true, singles:inp.singles, singleRows:inp.singleRows,
+                customRows:inp.customRows}),
                TARGETS[k].title+" · 修改后检查报告", k);
+  refreshCustomTargetOptions(k);
   renderNodeManager(k);
   refreshDirtyUi(k);
   if(scroll) scrollToSection(k, "report");
@@ -3925,12 +4972,12 @@ function commitManagement(k, newText, changes, msg){
   targetState[k].resultText = newText;
   targetState[k].resultSourceText = newText;
   $(k+"-input").value = newText;
-  targetState[k].appliedSnapshot = inputSnapshot(k);
   $(k+"-preview").value = newText;
   $(k+"-copy").disabled = false;
   $(k+"-download").disabled = false;
   $(k+"-saveas").disabled = false;
   refreshDetect(k);
+  targetState[k].appliedSnapshot = inputSnapshot(k);
   var box = $(k+"-changes");
   var html = "<b>节点管理改动（"+changes.length+" 项）</b><ul class=\"changes\">"
     + changes.map(function(c){ return "<li>"+esc(c)+"</li>"; }).join("") + "</ul>";
@@ -3938,7 +4985,8 @@ function commitManagement(k, newText, changes, msg){
   var inp = effectiveInputs(k);
   renderReport(runChecks(newText, inp.subs, inp.statics, inp.lan, "节点管理后配置",
                          {target:k, applied:false, poolFromConfig:true,
-                          singles:inp.singles, singleRows:inp.singleRows}),
+                          singles:inp.singles, singleRows:inp.singleRows,
+                          customRows:inp.customRows}),
                TARGETS[k].title+" · 节点管理后检查报告", k);
   renderNodeManager(k);
   refreshDirtyUi(k);
@@ -4027,7 +5075,7 @@ function confirmDeleteStatic(k, name){
       + (impact.groups.indexOf(OC_OTHER_GROUP)>=0
           ? "<li>「"+OC_OTHER_GROUP+"」组本身保留不删；删空后检查报告会警告为空组。</li>" : "")
       + "<li>只作用于"+esc(TARGETS[k].title)+"，不影响另一个菜单里的文件。</li>"
-      + (sourceRow?"<li>本页「4 内网节点与直连」里仍有这个内网节点行：若保留，之后再点「应用并检查」会把它加回来。</li>":"")
+      + (sourceRow?"<li>本页「4 内网节点、直连与自定义分流」里仍有这个内网节点行：若保留，之后再点「应用并检查」会把它加回来。</li>":"")
       + (singleRow?"<li>本页「3 单个节点链接」里仍有这条链接：若保留，之后再点「应用并检查」会把它加回来。</li>":"")
       + "</ul>",
     confirmText:"删除静态节点",
@@ -4047,9 +5095,9 @@ function confirmDeleteStatic(k, name){
       if(impact.rules) changes.push("警告：有 "+impact.rules+" 条规则曾指向「"+name+"」，请到检查报告确认并手动改规则");
       if(sourceRow && alsoSource){
         sourceRow.remove();
-        changes.push("已同时删除本页「4 内网节点与直连」中的对应内网节点行，再次应用不会加回");
+        changes.push("已同时删除本页「4 内网节点、直连与自定义分流」中的对应内网节点行，再次应用不会加回");
       }else if(sourceRow){
-        changes.push("本页「4 内网节点与直连」仍保留该节点行：之后再点「应用并检查」会重新加回");
+        changes.push("本页「4 内网节点、直连与自定义分流」仍保留该节点行：之后再点「应用并检查」会重新加回");
       }
       if(singleRow && alsoSource){
         var ta = $(k+"-singleLinks");
@@ -4152,6 +5200,8 @@ function updateBadges(){
     var parts = [];
     if(filled) parts.push(filled+" 条订阅");
     if(singleN) parts.push(singleN+" 个单节点");
+    var customN = normalizeCustomRows(readCustomRows(k)).length;
+    if(customN) parts.push(customN+" 条自定义分流");
     badge.textContent = parts.length ? "已填 "+parts.join(" · ") : "● 未检查";
   });
 }
@@ -4202,10 +5252,12 @@ buildTarget(TARGETS.router);
   addSubRow(k, "香港", "");
   addStaticRow(k, "🏠 内网·SOCKS5", "socks5", "192.168.5.35", "6666", true, "其它");
   addStaticRow(k, "🏠 内网·HTTP", "http", "192.168.5.35", "7777", false, "其它");
+  addCustomRow(k, {});
   refreshDetect(k);
 });
 updateBadges();
 renderBottomBar();
+initCompare();
 
 </script>
 </body>
