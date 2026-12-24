@@ -430,6 +430,7 @@ namespace IPSwitcher
                 b.Location = new Point(4 + i * segW, 4);
                 b.Radius = 18;
                 b.Font = new Font("Microsoft YaHei UI", 9.5F, FontStyle.Bold);
+                b.IconKind = idx;
                 b.Click += delegate { SelectMode(idx); };
                 modeButtons[i] = b;
                 seg.Controls.Add(b);
@@ -1684,6 +1685,7 @@ private void SetInputsEnabled(bool enabled)
     /// <summary>Material 风格圆角按钮</summary>
     public class MaterialButton : Button
     {
+        public int IconKind = -1; // 0主线路 1副线路 2DHCP 3离线 4断网
         public Color FillColor = Color.White;
         public Color BorderColor = Color.FromArgb(218, 220, 224);
         public int Radius = 10;
@@ -1720,8 +1722,67 @@ private void SetInputsEnabled(bool enabled)
                     e.Graphics.DrawPath(pen, path);
             }
             Color text = this.Enabled ? this.ForeColor : Color.FromArgb(154, 160, 166);
-            TextRenderer.DrawText(e.Graphics, this.Text, this.Font, r, text,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            if (IconKind >= 0)
+            {
+                SizeF ts = e.Graphics.MeasureString(this.Text, this.Font);
+                int cx = (int)((this.Width - ts.Width - 24) / 2) + 8;
+                int cy = this.Height / 2;
+                DrawModeIcon(e.Graphics, IconKind, cx, cy, text);
+                Rectangle tr = new Rectangle(r.X + 22, r.Y, r.Width - 22, r.Height);
+                TextRenderer.DrawText(e.Graphics, this.Text, this.Font, tr, text,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            }
+            else
+            {
+                TextRenderer.DrawText(e.Graphics, this.Text, this.Font, r, text,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            }
+        }
+
+        /// <summary>Material 风格线条图标（矢量绘制，任意缩放清晰）</summary>
+        private static void DrawModeIcon(Graphics g, int kind, int cx, int cy, Color c)
+        {
+            using (Pen pen = new Pen(c, 1.8f))
+            using (SolidBrush brush = new SolidBrush(c))
+            {
+                pen.StartCap = LineCap.Round;
+                pen.EndCap = LineCap.Round;
+                if (kind == 0) // 主线路：房子
+                {
+                    g.DrawLines(pen, new Point[] {
+                        new Point(cx - 7, cy + 1), new Point(cx, cy - 7), new Point(cx + 7, cy + 1) });
+                    g.DrawLines(pen, new Point[] {
+                        new Point(cx - 5, cy - 1), new Point(cx - 5, cy + 7),
+                        new Point(cx + 5, cy + 7), new Point(cx + 5, cy - 1) });
+                }
+                else if (kind == 1) // 副线路：双向箭头
+                {
+                    g.DrawLine(pen, cx - 7, cy - 3, cx + 5, cy - 3);
+                    g.DrawLines(pen, new Point[] {
+                        new Point(cx + 2, cy - 6), new Point(cx + 6, cy - 3), new Point(cx + 2, cy) });
+                    g.DrawLine(pen, cx + 7, cy + 4, cx - 5, cy + 4);
+                    g.DrawLines(pen, new Point[] {
+                        new Point(cx - 2, cy + 1), new Point(cx - 6, cy + 4), new Point(cx - 2, cy + 7) });
+                }
+                else if (kind == 2) // DHCP：循环箭头
+                {
+                    g.DrawArc(pen, cx - 7, cy - 7, 14, 14, -60, 300);
+                    g.FillPolygon(brush, new Point[] {
+                        new Point(cx + 8, cy - 8), new Point(cx + 3, cy - 7), new Point(cx + 7, cy - 3) });
+                }
+                else if (kind == 3) // 离线：Wi-Fi 关闭
+                {
+                    g.DrawArc(pen, cx - 8, cy - 8, 16, 16, 200, 140);
+                    g.DrawArc(pen, cx - 5, cy - 5, 10, 10, 200, 140);
+                    g.FillEllipse(brush, cx - 1.5f, cy + 3.5f, 3, 3);
+                    g.DrawLine(pen, cx - 8, cy + 8, cx + 8, cy - 8);
+                }
+                else // 断网：禁止符号
+                {
+                    g.DrawEllipse(pen, cx - 7, cy - 7, 14, 14);
+                    g.DrawLine(pen, cx - 5, cy + 5, cx + 5, cy - 5);
+                }
+            }
         }
     }
 }
