@@ -559,13 +559,6 @@ namespace IPSwitcher
             chk.Cursor = Cursors.Hand;
             this.Controls.Add(chk);
 
-            Label d = new Label();
-            d.Text = desc;
-            d.Font = new Font("Microsoft YaHei UI", 9F);
-            d.ForeColor = subTextColor;
-            d.AutoSize = true;
-            d.Location = new Point(x + 170, y + 2);
-            this.Controls.Add(d);
             return chk;
         }
 
