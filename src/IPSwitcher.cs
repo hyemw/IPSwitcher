@@ -10,7 +10,8 @@
 //   · IPv6 禁用改为可选开关（默认关）；DNS 独立设置，支持主+备
 //   · 热键冲突明确提示、防长按重复触发、防重复启动
 //   · 可选开机自启（计划任务，登录后自动进托盘，不弹 UAC）
-//   · 命令行：IPSwitcher.exe --tray / --mode 1|2|3（可做桌面快捷方式）
+//   · 离线模式：去掉网关断外网保留局域网（Ctrl+Alt+4）；彻底断网禁用网卡（Ctrl+Alt+5）
+//   · 命令行：IPSwitcher.exe --tray / --mode 1|2|3|4|5（可做桌面快捷方式）
 //  编译：.NET Framework 4.x 或 .NET 6+ (net*-windows) WinForms 均可
 // ============================================================
 using System;
@@ -127,6 +128,7 @@ namespace IPSwitcher
         public string Gateway;
         public List<string> DnsList = new List<string>();
         public bool IsDynamicDns;
+        public bool IsEnabled = true;
     }
 
     public class CmdResult
@@ -162,7 +164,7 @@ namespace IPSwitcher
 
         private NotifyIcon notifyIcon;
         private ContextMenuStrip trayMenu;
-        private ToolStripMenuItem trayMode1, trayMode2, trayMode3, trayUndo;
+        private ToolStripMenuItem trayMode1, trayMode2, trayMode3, trayMode4, trayMode5, trayUndo;
 
         private AppConfig config;
         private readonly string configDir;
@@ -196,6 +198,8 @@ namespace IPSwitcher
         const int HOTKEY_MODE1_ID = 9001;
         const int HOTKEY_MODE2_ID = 9002;
         const int HOTKEY_MODE3_ID = 9003;
+        const int HOTKEY_MODE4_ID = 9004;
+        const int HOTKEY_MODE5_ID = 9005;
         const int WM_HOTKEY = 0x0312;
 
         public const int WM_NCLBUTTONDOWN = 0xA1;
@@ -230,6 +234,10 @@ namespace IPSwitcher
                 failed.Add("Ctrl+Alt+2");
             if (!RegisterHotKey(this.Handle, HOTKEY_MODE3_ID, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, (int)Keys.D3))
                 failed.Add("Ctrl+Alt+3");
+            if (!RegisterHotKey(this.Handle, HOTKEY_MODE4_ID, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, (int)Keys.D4))
+                failed.Add("Ctrl+Alt+4");
+            if (!RegisterHotKey(this.Handle, HOTKEY_MODE5_ID, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, (int)Keys.D5))
+                failed.Add("Ctrl+Alt+5");
             if (failed.Count > 0)
                 SetStatus("热键 " + string.Join("、", failed.ToArray()) + " 已被其他程序占用，热键切换不可用（托盘菜单仍可切换）。", Color.FromArgb(227, 116, 0));
 
@@ -249,7 +257,7 @@ namespace IPSwitcher
             t.IsBackground = true;
             t.Start();
 
-            // 命令行参数：--tray 静默进托盘；--mode 1|2|3 启动即切换
+            // 命令行参数：--tray 静默进托盘；--mode 1|2|3|4|5 启动即切换（4=离线保留局域网，5=彻底断网）
             bool startTray = false;
             int startMode = -1;
             for (int i = 0; i < args.Length; i++)
@@ -258,7 +266,7 @@ namespace IPSwitcher
                 if (args[i] == "--mode" && i + 1 < args.Length)
                 {
                     int m;
-                    if (int.TryParse(args[i + 1], out m) && m >= 1 && m <= 3) startMode = m - 1;
+                    if (int.TryParse(args[i + 1], out m) && m >= 1 && m <= 5) startMode = m - 1;
                 }
             }
             if (startTray || startMode >= 0)
@@ -382,16 +390,16 @@ namespace IPSwitcher
             seg.Radius = 22;
             this.Controls.Add(seg);
 
-            modeButtons = new MaterialButton[3];
-            int segW = (contentW - 8) / 3;
-            for (int i = 0; i < 3; i++)
+            modeButtons = new MaterialButton[5];
+            int segW = (contentW - 8) / 5;
+            for (int i = 0; i < 5; i++)
             {
                 int idx = i;
                 MaterialButton b = new MaterialButton();
                 b.Size = new Size(segW, 36);
                 b.Location = new Point(4 + i * segW, 4);
                 b.Radius = 18;
-                b.Font = new Font("Microsoft YaHei UI", 10F, FontStyle.Bold);
+                b.Font = new Font("Microsoft YaHei UI", 9.5F, FontStyle.Bold);
                 b.Click += delegate { SelectMode(idx); };
                 modeButtons[i] = b;
                 seg.Controls.Add(b);
@@ -482,7 +490,7 @@ namespace IPSwitcher
             this.Controls.Add(lblStatus);
 
             lblHotkeyInfo = new Label();
-            lblHotkeyInfo.Text = "热键 Ctrl+Alt+1 / 2 / 3(DHCP)，托盘右键也可切换。点 ✕ 隐藏到托盘。";
+            lblHotkeyInfo.Text = "热键 Ctrl+Alt+1/2 线路 · 3 DHCP · 4 离线(留局域网) · 5 彻底断网。点 ✕ 隐藏到托盘。";
             lblHotkeyInfo.ForeColor = Color.FromArgb(128, 134, 139);
             lblHotkeyInfo.Font = new Font("Microsoft YaHei UI", 8.5F);
             lblHotkeyInfo.Size = new Size(contentW, 20);
@@ -544,11 +552,15 @@ namespace IPSwitcher
             trayMode1 = new ToolStripMenuItem("模式一", null, async delegate { await SwitchModeAsync(0, true); });
             trayMode2 = new ToolStripMenuItem("模式二", null, async delegate { await SwitchModeAsync(1, true); });
             trayMode3 = new ToolStripMenuItem("DHCP 自动获取", null, async delegate { await SwitchModeAsync(2, true); });
+            trayMode4 = new ToolStripMenuItem("离线（保留局域网）", null, async delegate { await SwitchModeAsync(3, true); });
+            trayMode5 = new ToolStripMenuItem("彻底断网（禁用网卡）", null, async delegate { await SwitchModeAsync(4, true); });
             trayUndo = new ToolStripMenuItem("撤销上次切换", null, new EventHandler(BtnUndo_Click));
             trayUndo.Enabled = false;
             trayMenu.Items.Add(trayMode1);
             trayMenu.Items.Add(trayMode2);
             trayMenu.Items.Add(trayMode3);
+            trayMenu.Items.Add(trayMode4);
+            trayMenu.Items.Add(trayMode5);
             trayMenu.Items.Add(trayUndo);
             trayMenu.Items.Add(new ToolStripSeparator());
             trayMenu.Items.Add("YAML 节点添加与检查", null, delegate { OpenSubscriptionConverter(); });
@@ -589,7 +601,7 @@ namespace IPSwitcher
             {
                 balloonShown = true;
                 notifyIcon.ShowBalloonTip(3000, "网络控制器已隐藏",
-                    "程序仍在后台运行，Ctrl+Alt+1/2/3 或托盘右键可切换网关。", ToolTipIcon.Info);
+                    "程序仍在后台运行，Ctrl+Alt+1~5 或托盘右键可切换网关/离线/断网。", ToolTipIcon.Info);
             }
         }
 
@@ -619,6 +631,8 @@ namespace IPSwitcher
             UnregisterHotKey(this.Handle, HOTKEY_MODE1_ID);
             UnregisterHotKey(this.Handle, HOTKEY_MODE2_ID);
             UnregisterHotKey(this.Handle, HOTKEY_MODE3_ID);
+            UnregisterHotKey(this.Handle, HOTKEY_MODE4_ID);
+            UnregisterHotKey(this.Handle, HOTKEY_MODE5_ID);
             Application.Exit();
         }
 
@@ -631,6 +645,8 @@ namespace IPSwitcher
                 if (id == HOTKEY_MODE1_ID) { var t = SwitchModeAsync(0, true); }
                 else if (id == HOTKEY_MODE2_ID) { var t = SwitchModeAsync(1, true); }
                 else if (id == HOTKEY_MODE3_ID) { var t = SwitchModeAsync(2, true); }
+                else if (id == HOTKEY_MODE4_ID) { var t = SwitchModeAsync(3, true); }
+                else if (id == HOTKEY_MODE5_ID) { var t = SwitchModeAsync(4, true); }
             }
         }
 
@@ -738,16 +754,20 @@ return adapterNames[cmbAdapters.SelectedIndex];
         {
             modeButtons[0].Text = config.Mode1Name;
             modeButtons[1].Text = config.Mode2Name;
-            modeButtons[2].Text = "DHCP 自动";
+            modeButtons[2].Text = "DHCP";
+            modeButtons[3].Text = "离线";
+            modeButtons[4].Text = "断网";
             UpdateModeButtons();
             trayMode1.Text = "切换到 " + config.Mode1Name + "（Ctrl+Alt+1）";
             trayMode2.Text = "切换到 " + config.Mode2Name + "（Ctrl+Alt+2）";
             trayMode3.Text = "切换到 DHCP 自动获取（Ctrl+Alt+3）";
+            trayMode4.Text = "离线：断外网，保留局域网（Ctrl+Alt+4）";
+            trayMode5.Text = "彻底断网：禁用网卡（Ctrl+Alt+5）";
         }
 
         private void UpdateModeButtons()
         {
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < 5; i++)
             {
                 bool sel = i == selectedMode;
                 modeButtons[i].FillColor = sel ? accentColor : Color.FromArgb(232, 234, 237);
@@ -779,13 +799,31 @@ return adapterNames[cmbAdapters.SelectedIndex];
                 txtDns.Text = config.Mode2Dns;
                 SetInputsEnabled(true);
             }
-            else
+            else if (index == 2)
             {
                 txtName.Text = "DHCP";
                 txtIP.Text = "Auto (DHCP)";
                 txtMask.Text = "Auto (DHCP)";
                 txtGateway.Text = "Auto (DHCP)";
                 txtDns.Text = "Auto (DHCP)";
+                SetInputsEnabled(false);
+            }
+            else if (index == 3)
+            {
+                txtName.Text = "离线（保留局域网）";
+                txtIP.Text = "保持当前 IP";
+                txtMask.Text = "保持当前掩码";
+                txtGateway.Text = "无（断开外网）";
+                txtDns.Text = "保持当前 DNS";
+                SetInputsEnabled(false);
+            }
+            else
+            {
+                txtName.Text = "彻底断网";
+                txtIP.Text = "禁用网卡";
+                txtMask.Text = "禁用网卡";
+                txtGateway.Text = "禁用网卡";
+                txtDns.Text = "禁用网卡";
                 SetInputsEnabled(false);
             }
         }
@@ -814,7 +852,9 @@ private void SetInputsEnabled(bool enabled)
         {
             if (modeIndex == 0) return config.Mode1Name;
             if (modeIndex == 1) return config.Mode2Name;
-            return "DHCP 自动获取";
+            if (modeIndex == 2) return "DHCP 自动获取";
+            if (modeIndex == 3) return "离线（保留局域网）";
+            return "彻底断网";
         }
 
         private static string GetIPv4(NetworkInterface nic)
@@ -833,6 +873,8 @@ private void SetInputsEnabled(bool enabled)
                 IPInterfaceProperties props = nic.GetIPProperties();
                 NetSnapshot snap = new NetSnapshot();
                 snap.Adapter = adapter;
+                snap.IsEnabled = nic.OperationalStatus != OperationalStatus.Down ||
+                    GetIPv4(nic).Length > 0;
                 snap.IsDynamicDns = props.IsDynamicDnsEnabled;
                 foreach (UnicastIPAddressInformation addr in props.UnicastAddresses)
                 {
@@ -859,7 +901,9 @@ private void SetInputsEnabled(bool enabled)
         private int DetectMode(NetSnapshot snap)
         {
             if (snap == null) return -1;
+            if (!snap.IsEnabled) return 4;
             if (snap.IsDhcp) return 2;
+            if (string.IsNullOrEmpty(snap.Gateway) && !string.IsNullOrEmpty(snap.IP)) return 3;
             if (snap.IP == config.Mode1IP && snap.Gateway == config.Mode1Gateway) return 0;
             if (snap.IP == config.Mode2IP && snap.Gateway == config.Mode2Gateway) return 1;
             return -1;
@@ -876,6 +920,16 @@ private void SetInputsEnabled(bool enabled)
                 return;
             }
             NetSnapshot snap = GetCurrentSnapshot(adapter);
+            if (snap != null && !snap.IsEnabled)
+            {
+                lblCurrent.Text = "当前：彻底断网";
+                lblCurrentSub.Text = adapter + " · 网卡已禁用，Ctrl+Alt+1/2/3 恢复";
+                lblCurrentDot.ForeColor = Color.FromArgb(217, 48, 37);
+                trayMode1.Checked = trayMode2.Checked = trayMode3.Checked = trayMode4.Checked = false;
+                trayMode5.Checked = true;
+                notifyIcon.Text = "网关切换 · 当前 彻底断网（网卡已禁用）";
+                return;
+            }
             if (snap == null || string.IsNullOrEmpty(snap.IP))
             {
                 lblCurrent.Text = adapter + "（无 IPv4 地址）";
@@ -897,6 +951,8 @@ private void SetInputsEnabled(bool enabled)
             trayMode1.Checked = mode == 0;
             trayMode2.Checked = mode == 1;
             trayMode3.Checked = mode == 2;
+            trayMode4.Checked = mode == 3;
+            trayMode5.Checked = mode == 4;
             string tip = "网关切换 · 当前 " + (mode >= 0 ? ModeName(mode) : "自定义") +
                 "（" + (string.IsNullOrEmpty(snap.Gateway) ? "无网关" : snap.Gateway) + "）";
             notifyIcon.Text = tip.Length > 63 ? tip.Substring(0, 63) : tip;
@@ -1112,7 +1168,7 @@ private void SetInputsEnabled(bool enabled)
             string targetGW = modeIndex == 0 ? config.Mode1Gateway : config.Mode2Gateway;
             string targetDns = modeIndex == 0 ? config.Mode1Dns : config.Mode2Dns;
 
-            if (modeIndex != 2)
+            if (modeIndex == 0 || modeIndex == 1)
             {
                 string error = ValidateStatic(targetIP, targetMask, targetGW, targetDns);
                 if (error != null)
@@ -1144,7 +1200,48 @@ private void SetInputsEnabled(bool enabled)
                     if (!r.Success) { failStep = "禁用 IPv6"; failDetail = r.Output; }
                 }
 
-                if (failStep == null && modeIndex == 2)
+                // 从彻底断网恢复：先启用网卡
+                if (failStep == null && modeIndex != 4 && before != null && !before.IsEnabled)
+                {
+                    CmdResult re = await RunCmdAsync(
+                        "netsh interface set interface name=" + Quote(adapter) + " admin=enabled", 20000);
+                    if (!re.Success) { failStep = "启用网卡"; failDetail = re.Output; }
+                    else await Task.Delay(2000);
+                }
+
+                if (failStep == null && modeIndex == 4)
+                {
+                    // 彻底断网：禁用网卡（局域网一并断开）
+                    CmdResult r = await RunCmdAsync(
+                        "netsh interface set interface name=" + Quote(adapter) + " admin=disabled", 20000);
+                    if (!r.Success) { failStep = "禁用网卡"; failDetail = r.Output; }
+                }
+                else if (failStep == null && modeIndex == 3)
+                {
+                    // 离线保留局域网：固定当前 IP/掩码，去掉默认网关
+                    NetSnapshot cur = GetCurrentSnapshot(adapter);
+                    if (cur == null || string.IsNullOrEmpty(cur.IP) || string.IsNullOrEmpty(cur.Mask))
+                    {
+                        failStep = "读取当前 IP";
+                        failDetail = "网卡当前没有 IPv4 地址，无法保留局域网离线；可改用彻底断网。";
+                    }
+                    else
+                    {
+                        CmdResult r = await RunCmdAsync(
+                            "netsh interface ipv4 set address name=" + Quote(adapter) +
+                            " static " + cur.IP + " " + cur.Mask + " none", 20000);
+                        if (!r.Success) { failStep = "去掉网关"; failDetail = r.Output; }
+                        else if (cur.DnsList.Count > 0)
+                        {
+                            await RunCmdAsync("netsh interface ipv4 set dns name=" + Quote(adapter) +
+                                " static " + cur.DnsList[0], 20000);
+                            if (cur.DnsList.Count > 1)
+                                await RunCmdAsync("netsh interface ipv4 add dns name=" + Quote(adapter) +
+                                    " " + cur.DnsList[1] + " index=2", 20000);
+                        }
+                    }
+                }
+                else if (failStep == null && modeIndex == 2)
                 {
                     CmdResult r1 = await RunCmdAsync(
                         "netsh interface ipv4 set address name=" + Quote(adapter) + " source=dhcp", 20000);
@@ -1221,6 +1318,10 @@ private void SetInputsEnabled(bool enabled)
                     if (after == null) continue;
                     if (modeIndex == 2)
                         verified = after.IsDhcp && !string.IsNullOrEmpty(after.IP);
+                    else if (modeIndex == 3)
+                        verified = !string.IsNullOrEmpty(after.IP) && string.IsNullOrEmpty(after.Gateway);
+                    else if (modeIndex == 4)
+                        verified = !after.IsEnabled;
                     else
                         verified = after.IP == targetIP && after.Gateway == targetGW;
                 }
@@ -1237,9 +1338,9 @@ private void SetInputsEnabled(bool enabled)
                     return;
                 }
 
-                // 网关连通性（ping 不通只警告，不回滚：有些网关不回 ping）
+                // 网关连通性（ping 不通只警告，不回滚：有些网关不回 ping；离线/断网不 ping）
                 string pingGateway = modeIndex == 2 ? after.Gateway : targetGW;
-                bool pingOk = await WaitGatewayReachableAsync(pingGateway, modeName);
+                bool pingOk = modeIndex >= 3 || await WaitGatewayReachableAsync(pingGateway, modeName);
 
                 lastSnapshot = before;
                 btnUndo.Enabled = before != null;
@@ -1249,7 +1350,17 @@ private void SetInputsEnabled(bool enabled)
                 LoadAdapters();
                 RefreshCurrentStatus();
 
-                if (pingOk)
+                if (modeIndex == 3)
+                {
+                    Notify(silent, "已离线", adapter + " 外网已断开，局域网保留。Ctrl+Alt+1/2/3 恢复。", ToolTipIcon.Info);
+                    SetStatus("已离线：外网断开，局域网保留（IP " + after.IP + "）。", Color.FromArgb(24, 128, 56));
+                }
+                else if (modeIndex == 4)
+                {
+                    Notify(silent, "已彻底断网", adapter + " 网卡已禁用。Ctrl+Alt+1/2/3 恢复。", ToolTipIcon.Info);
+                    SetStatus("已彻底断网：网卡已禁用，Ctrl+Alt+1/2/3 恢复。", Color.FromArgb(24, 128, 56));
+                }
+                else if (pingOk)
                 {
                     Notify(silent, "切换成功", adapter + " 已切换至 " + modeName, ToolTipIcon.Info);
                     SetStatus("切换成功：" + modeName + "（网关 " + pingGateway + " 连通）。", Color.FromArgb(24, 128, 56));
@@ -1261,7 +1372,7 @@ private void SetInputsEnabled(bool enabled)
                         ToolTipIcon.Warning);
                     SetStatus("已切换到 " + modeName + "，等待 20 秒网关仍无 ping 响应（可能禁 ping 或未上线）。", Color.FromArgb(227, 116, 0));
                 }
-                Log("SWITCH OK mode=" + modeName + " gateway=" + pingGateway + " ping=" + pingOk);
+                Log("SWITCH OK mode=" + modeName + " gateway=" + (modeIndex >= 3 ? "none" : pingGateway) + " ping=" + pingOk);
             }
             catch (Exception ex)
             {
@@ -1283,6 +1394,14 @@ private void SetInputsEnabled(bool enabled)
             if (snap == null) return false;
             try
             {
+                if (!snap.IsEnabled)
+                {
+                    CmdResult rd = await RunCmdAsync(
+                        "netsh interface set interface name=" + Quote(snap.Adapter) + " admin=disabled", 20000);
+                    return rd.Success;
+                }
+                await RunCmdAsync(
+                    "netsh interface set interface name=" + Quote(snap.Adapter) + " admin=enabled", 20000);
                 if (snap.IsDhcp)
                 {
                     CmdResult r1 = await RunCmdAsync(
