@@ -100,6 +100,7 @@ namespace IPSwitcher
         public string Mode2Dns { get; set; }
         public string LastAdapter { get; set; }
         public bool DisableIPv6 { get; set; }
+        public bool CloseToTray { get; set; }
 
         public AppConfig()
         {
@@ -115,6 +116,7 @@ namespace IPSwitcher
             Mode2Dns = "192.168.5.7,223.5.5.5";
             LastAdapter = "";
             DisableIPv6 = false; // v2 改为可选，默认不禁用 IPv6
+            CloseToTray = true; // 点关闭默认隐藏到托盘，可在界面改成直接退出
         }
     }
 
@@ -153,6 +155,7 @@ namespace IPSwitcher
         private TextBox txtDns;
         private CheckBox chkDisableIPv6;
         private CheckBox chkAutoStart;
+        private CheckBox chkCloseToTray;
         private Button btnApply;
         private Button btnSave;
         private Button btnUndo;
@@ -223,6 +226,7 @@ namespace IPSwitcher
             RefreshModeItems();
             SelectMode(0);
             chkDisableIPv6.Checked = config.DisableIPv6;
+            chkCloseToTray.Checked = config.CloseToTray;
             RefreshCurrentStatus();
             CheckAutoStartState();
 
@@ -283,7 +287,7 @@ namespace IPSwitcher
         private void InitializeComponent()
         {
             this.Text = "网关切换";
-            this.Size = new Size(460, 736);
+            this.Size = new Size(460, 792);
             this.FormBorderStyle = FormBorderStyle.None;
             this.StartPosition = FormStartPosition.CenterScreen;
             this.BackColor = bgColor;
@@ -301,44 +305,58 @@ namespace IPSwitcher
             int pad = 24, contentW = this.Width - pad * 2;
 
             // ---- 头部 ----
+            PictureBox picIcon = new PictureBox();
+            picIcon.Size = new Size(44, 44);
+            picIcon.Location = new Point(pad, 22);
+            picIcon.SizeMode = PictureBoxSizeMode.StretchImage;
+            try { picIcon.Image = Icon.ExtractAssociatedIcon(Application.ExecutablePath).ToBitmap(); } catch { }
+            picIcon.MouseDown += new MouseEventHandler(Form_MouseDown);
+            this.Controls.Add(picIcon);
+
             lblTitle = new Label();
             lblTitle.Text = "网关切换";
             lblTitle.Font = titleFont;
             lblTitle.ForeColor = textColor;
             lblTitle.AutoSize = true;
-            lblTitle.Location = new Point(pad, 22);
+            lblTitle.Location = new Point(pad + 56, 20);
             lblTitle.MouseDown += new MouseEventHandler(Form_MouseDown);
             this.Controls.Add(lblTitle);
 
             Label lblSub = new Label();
-            lblSub.Text = "Network Node Controller";
+            lblSub.Text = "IPSwitcher · v2.4.0";
             lblSub.Font = subFont;
             lblSub.ForeColor = subTextColor;
             lblSub.AutoSize = true;
-            lblSub.Location = new Point(pad + 2, 62);
+            lblSub.Location = new Point(pad + 58, 58);
             this.Controls.Add(lblSub);
+
+            MaterialButton btnMin = new MaterialButton();
+            btnMin.Text = "—";
+            btnMin.Font = new Font("Segoe UI", 11F);
+            btnMin.Size = new Size(34, 34);
+            btnMin.Radius = 17;
+            btnMin.Location = new Point(this.Width - pad - 76, 24);
+            btnMin.FillColor = cardColor;
+            btnMin.BorderColor = borderColor;
+            btnMin.ForeColor = subTextColor;
+            btnMin.Click += delegate { this.WindowState = FormWindowState.Minimized; };
+            this.Controls.Add(btnMin);
 
             btnClose = new MaterialButton();
             btnClose.Text = "✕";
             btnClose.Font = new Font("Segoe UI", 11F);
-            btnClose.Size = new Size(36, 36);
-            btnClose.Location = new Point(this.Width - pad - 36, 24);
-            ((MaterialButton)btnClose).FillColor = bgColor;
-            ((MaterialButton)btnClose).BorderColor = bgColor;
-            btnClose.ForeColor = subTextColor;
-            btnClose.Click += new EventHandler(delegate { HideToTray(); });
+            btnClose.Size = new Size(34, 34);
+            ((MaterialButton)btnClose).Radius = 17;
+            btnClose.Location = new Point(this.Width - pad - 34, 24);
+            ((MaterialButton)btnClose).FillColor = cardColor;
+            ((MaterialButton)btnClose).BorderColor = borderColor;
+            btnClose.ForeColor = Color.FromArgb(217, 48, 37);
+            btnClose.Click += new EventHandler(delegate
+            {
+                if (config != null && config.CloseToTray) HideToTray();
+                else ExitApplication();
+            });
             this.Controls.Add(btnClose);
-
-            MaterialButton btnSub = new MaterialButton();
-            btnSub.Text = "YAML 节点工具";
-            btnSub.Font = new Font("Microsoft YaHei UI", 9F, FontStyle.Bold);
-            btnSub.Size = new Size(92, 36);
-            btnSub.Location = new Point(this.Width - pad - 136, 24);
-            btnSub.FillColor = cardColor;
-            btnSub.BorderColor = borderColor;
-            btnSub.ForeColor = accentColor;
-            btnSub.Click += delegate { OpenSubscriptionConverter(); };
-            this.Controls.Add(btnSub);
 
             // ---- 当前状态卡片 ----
             RoundedPanel statusCard = new RoundedPanel();
@@ -373,6 +391,18 @@ namespace IPSwitcher
             lblCurrentSub.Location = new Point(46, 42);
             statusCard.Controls.Add(lblCurrentSub);
 
+            MaterialButton btnSub = new MaterialButton();
+            btnSub.Text = "YAML 工具";
+            btnSub.Font = new Font("Microsoft YaHei UI", 9F, FontStyle.Bold);
+            btnSub.Size = new Size(88, 36);
+            btnSub.Radius = 18;
+            btnSub.Location = new Point(contentW - 104, 18);
+            btnSub.FillColor = Color.FromArgb(232, 240, 254);
+            btnSub.BorderColor = Color.FromArgb(232, 240, 254);
+            btnSub.ForeColor = accentColor;
+            btnSub.Click += delegate { OpenSubscriptionConverter(); };
+            statusCard.Controls.Add(btnSub);
+
             // ---- 网卡 ----
             int y = 182;
             AddLabel("目标网卡", pad, y, labelFont);
@@ -405,19 +435,27 @@ namespace IPSwitcher
                 seg.Controls.Add(b);
             }
 
+            Label lblSegHint = new Label();
+            lblSegHint.Text = "离线 = 断外网保留局域网 · 断网 = 禁用网卡";
+            lblSegHint.Font = new Font("Microsoft YaHei UI", 8.5F);
+            lblSegHint.ForeColor = Color.FromArgb(128, 134, 139);
+            lblSegHint.AutoSize = true;
+            lblSegHint.Location = new Point(pad + 88, 308);
+            this.Controls.Add(lblSegHint);
+
             // ---- 输入字段 ----
-            y = 316;
+            y = 336;
             AddLabel("模式名称", pad, y, labelFont);
             txtName = CreateTextField(pad, y + 22, contentW, nameFont);
 
             int halfW = (contentW - 12) / 2;
-            y = 392;
+            y = 412;
             AddLabel("IPv4 地址", pad, y, labelFont);
             txtIP = CreateTextField(pad, y + 22, halfW, inputFont);
             AddLabel("子网掩码", pad + halfW + 12, y, labelFont);
             txtMask = CreateTextField(pad + halfW + 12, y + 22, halfW, inputFont);
 
-            y = 468;
+            y = 488;
             AddLabel("网关", pad, y, labelFont);
             txtGateway = CreateTextField(pad, y + 22, halfW, inputFont);
             AddLabel("DNS（主, 备）", pad + halfW + 12, y, labelFont);
@@ -438,18 +476,26 @@ namespace IPSwitcher
             };
 
             // ---- 选项（短标题 + 说明，不再截断）----
-            y = 540;
+            y = 564;
             chkDisableIPv6 = CreateOption(pad, y, "切换时禁用 IPv6", "防止流量绕过所选网关");
-            y = 574;
+            y = 598;
             chkAutoStart = CreateOption(pad, y, "开机自动启动", "登录后自动进入托盘，不弹 UAC");
             chkAutoStart.CheckedChanged += new EventHandler(ChkAutoStart_CheckedChanged);
+            y = 632;
+            chkCloseToTray = CreateOption(pad, y, "点关闭时隐藏到托盘", "关掉则点 ✕ 直接退出");
+            chkCloseToTray.CheckedChanged += delegate
+            {
+                config.CloseToTray = chkCloseToTray.Checked;
+                SaveConfig();
+            };
 
             // ---- 操作按钮 ----
-            y = 616;
+            y = 672;
             btnSave = new MaterialButton();
             btnSave.Text = "保存配置";
             btnSave.Size = new Size(104, 44);
             btnSave.Location = new Point(pad, y);
+            ((MaterialButton)btnSave).Radius = 22;
             ((MaterialButton)btnSave).FillColor = cardColor;
             ((MaterialButton)btnSave).BorderColor = borderColor;
             btnSave.ForeColor = accentColor;
@@ -461,6 +507,7 @@ namespace IPSwitcher
             btnApply.Text = "执行切换";
             btnApply.Size = new Size(168, 44);
             btnApply.Location = new Point(pad + 116, y);
+            ((MaterialButton)btnApply).Radius = 22;
             ((MaterialButton)btnApply).FillColor = accentColor;
             ((MaterialButton)btnApply).BorderColor = accentColor;
             btnApply.ForeColor = Color.White;
@@ -472,6 +519,7 @@ namespace IPSwitcher
             btnUndo.Text = "撤销上次";
             btnUndo.Size = new Size(104, 44);
             btnUndo.Location = new Point(pad + 296, y);
+            ((MaterialButton)btnUndo).Radius = 22;
             ((MaterialButton)btnUndo).FillColor = cardColor;
             ((MaterialButton)btnUndo).BorderColor = borderColor;
             btnUndo.ForeColor = subTextColor;
@@ -607,7 +655,8 @@ namespace IPSwitcher
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
-            if (!exiting && e.CloseReason == CloseReason.UserClosing)
+            if (!exiting && e.CloseReason == CloseReason.UserClosing &&
+                config != null && config.CloseToTray)
             {
                 e.Cancel = true;
                 HideToTray();
@@ -770,9 +819,13 @@ return adapterNames[cmbAdapters.SelectedIndex];
             for (int i = 0; i < 5; i++)
             {
                 bool sel = i == selectedMode;
-                modeButtons[i].FillColor = sel ? accentColor : Color.FromArgb(232, 234, 237);
+                Color selColor = i == 3 ? Color.FromArgb(227, 116, 0)
+                    : i == 4 ? Color.FromArgb(217, 48, 37) : accentColor;
+                modeButtons[i].FillColor = sel ? selColor : Color.FromArgb(232, 234, 237);
                 modeButtons[i].BorderColor = modeButtons[i].FillColor;
-                modeButtons[i].ForeColor = sel ? Color.White : subTextColor;
+                modeButtons[i].ForeColor = sel ? Color.White
+                    : i == 3 ? Color.FromArgb(227, 116, 0)
+                    : i == 4 ? Color.FromArgb(217, 48, 37) : subTextColor;
                 modeButtons[i].Invalidate();
             }
         }
@@ -1048,6 +1101,7 @@ private void SetInputsEnabled(bool enabled)
             }
             config.LastAdapter = SelectedAdapter();
             config.DisableIPv6 = chkDisableIPv6.Checked;
+            config.CloseToTray = chkCloseToTray.Checked;
             SaveConfig();
             RefreshModeItems();
             return true;
@@ -1527,6 +1581,7 @@ private void SetInputsEnabled(bool enabled)
                 config.Mode2Dns = GetJsonValue(json, "Mode2Dns", config.Mode2Gateway);
                 config.LastAdapter = GetJsonValue(json, "LastAdapter", config.LastAdapter);
                 config.DisableIPv6 = GetJsonValue(json, "DisableIPv6", "false") == "true";
+                config.CloseToTray = GetJsonValue(json, "CloseToTray", "true") == "true";
                 if (config.Mode1Name == "网关 .2") config.Mode1Name = "主线路";
                 if (config.Mode2Name == "网关 .7") config.Mode2Name = "副线路";
                 if (!config.Mode1Dns.Contains(",")) config.Mode1Dns += ",223.5.5.5";
@@ -1554,7 +1609,8 @@ private void SetInputsEnabled(bool enabled)
                 AppendJson(sb, "Mode2Gateway", config.Mode2Gateway, true);
                 AppendJson(sb, "Mode2Dns", config.Mode2Dns, true);
                 AppendJson(sb, "LastAdapter", config.LastAdapter, true);
-                AppendJson(sb, "DisableIPv6", config.DisableIPv6 ? "true" : "false", false);
+                AppendJson(sb, "DisableIPv6", config.DisableIPv6 ? "true" : "false", true);
+                AppendJson(sb, "CloseToTray", config.CloseToTray ? "true" : "false", false);
                 sb.AppendLine("}");
                 // 先写临时文件再替换，避免写一半损坏
                 string tmp = configPath + ".tmp";
