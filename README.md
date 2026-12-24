@@ -1,20 +1,21 @@
 ![IPSwitcher](docs/banner.png)
 
-# IPSwitcher 网关切换
+# IPSwitcher 网关切换 + 离线模式 + YAML 节点工具
 
 [![Build](https://github.com/hyemw/IPSwitcher/actions/workflows/build.yml/badge.svg)](https://github.com/hyemw/IPSwitcher/actions/workflows/build.yml)
 [![Release](https://img.shields.io/github/v/release/hyemw/IPSwitcher)](https://github.com/hyemw/IPSwitcher/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/hyemw/IPSwitcher/total)](https://github.com/hyemw/IPSwitcher/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-一键切换 Windows 网关的小工具。适合家里/办公室有两条出口线路（例如主路由 + 旁路由、双宽带、双出口），需要经常来回切网关的人。
+一键切换 Windows 网关的小工具。适合家里/办公室有两条出口线路（例如主路由 + 旁路由、双宽带、双出口），需要经常来回切网关的人。另外内置离线的「YAML 节点添加与检查」工具，给手机 Surfing / 软路由 OpenClash 两份 Clash/Mihomo 配置添加节点、按地区归类并做语法与逻辑检查，订阅链接不上传、不保存。
 
-手动改网关要打开设置、点四五层菜单、改完还不确定生效没有。IPSwitcher 把它变成一个热键：**Ctrl+Alt+1 主线路，Ctrl+Alt+2 副线路，Ctrl+Alt+3 DHCP**，托盘右键也能切。
+手动改网关要打开设置、点四五层菜单、改完还不确定生效没有。IPSwitcher 把它变成一个热键：**Ctrl+Alt+1 主线路，Ctrl+Alt+2 副线路，Ctrl+Alt+3 DHCP，Ctrl+Alt+4 离线（断外网保留局域网），Ctrl+Alt+5 彻底断网（禁用网卡）**，托盘右键也能切。
 
 ## 功能
 
 - 两条可命名线路（默认「主线路 / 副线路」，名字随便改）+ DHCP 自动获取，一键切换
-- 全局热键 Ctrl+Alt+1 / 2 / 3，托盘右键一键切换，当前线路一眼可见
+- 全局热键 Ctrl+Alt+1 / 2 / 3 / 4 / 5，托盘右键一键切换，当前状态一眼可见
+- 两种离线模式：**离线（Ctrl+Alt+4）**去掉默认网关断开外网，保留局域网（NAS、打印机照常）；**彻底断网（Ctrl+Alt+5）**直接禁用网卡。两种都能用 Ctrl+Alt+1/2/3 或「撤销上次」一键恢复
 - 切换后回读配置并等待网关连通验证（断线重连有延迟，会耐心重试），失败自动回滚，可撤销上次切换
 - DNS 主备分离：主 DNS 跟随网关，备 DNS 默认阿里云 223.5.5.5
 - IP 不变时只换默认路由，断网窗口更短
@@ -28,6 +29,8 @@
 - 家里有主路由 + 旁路由，想按需切换出口的
 - 双宽带 / 双出口，需要手动选线路的
 - 公司和家里网关不同，笔记本 IP 配置要来回改的
+- 同时维护手机 Surfing 和软路由 OpenClash 配置，经常手工改 YAML 加节点、怕改出引用错误的
+- 有时需要一键断网（专注、测试离线行为、临时隔离），又不想拔网线或翻设置禁用网卡的
 
 ## 使用
 
@@ -48,6 +51,9 @@
 
 **会改我其他网卡的配置吗？**
 不会，只改你选中的那张网卡。
+
+**离线和彻底断网有什么区别？怎么恢复？**
+离线（Ctrl+Alt+4）只是去掉默认网关：外网断开，局域网里的 NAS、打印机、软路由管理页还能访问。彻底断网（Ctrl+Alt+5）是禁用整张网卡，什么都连不上。恢复都一样：按 Ctrl+Alt+1/2/3 切回任意线路，或点「撤销上次」。命令行也支持 `--mode 4` / `--mode 5`，可做桌面快捷方式。
 
 ## 本地编译
 
