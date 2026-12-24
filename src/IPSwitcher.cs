@@ -546,6 +546,14 @@ namespace IPSwitcher
             lblHotkeyInfo.Location = new Point(pad, y + 90);
             this.Controls.Add(lblHotkeyInfo);
 
+            Label lblVersion = new Label();
+            lblVersion.Text = "v2.4.0";
+            lblVersion.ForeColor = Color.FromArgb(154, 160, 166);
+            lblVersion.Font = new Font("Consolas", 8.5F);
+            lblVersion.AutoSize = true;
+            lblVersion.Location = new Point(this.Width - pad - 38, y + 90);
+            this.Controls.Add(lblVersion);
+
             InitializeTrayIcon();
         }
 
