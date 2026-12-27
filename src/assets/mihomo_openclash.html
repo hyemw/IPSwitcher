@@ -674,7 +674,7 @@ function maskedUrl(u){
   }
 }
 
-/* 填入已有 provider 槽位：替换 url 与 additional-prefix */
+/* 填入已有 provider 槽位：替换 url；已有 additional-prefix（如 Main：/Minor：/Additi：）原样保留，不覆盖 */
 function fillProvider(lines, slot, url, prefix){
   var range = sectionRange(lines, "proxy-providers");
   if(!range) return false;
@@ -697,7 +697,9 @@ function fillProvider(lines, slot, url, prefix){
   /* additional-prefix */
   var preLine = findKeyLine(lines, slotLine+1, blockEnd, "additional-prefix", slotIndent+6);
   if(preLine>=0){
-    lines[preLine] = " ".repeat(indentOf(lines[preLine])) + "additional-prefix: " + yamlQuote(prefix);
+    var curPrefix = stripQuotes(lines[preLine].replace(/^\s*additional-prefix\s*:\s*/,""));
+    if(!curPrefix)
+      lines[preLine] = " ".repeat(indentOf(lines[preLine])) + "additional-prefix: " + yamlQuote(prefix);
   }else{
     var ovLine = findKeyLine(lines, slotLine+1, blockEnd, "override", slotIndent+4);
     if(ovLine>=0){
@@ -2457,6 +2459,33 @@ function initCompare(){
   });
 }
 
+
+/* 香港组自动排除中转节点：中转名含 HK 会被香港 filter 误筛，只应进美国组。
+   已有 exclude-filter 时合并「中转」，不覆盖；插入位置在 filter 行后，与手工版一致。 */
+function ensureHongKongRelayExclude(lines, changes, skipped){
+  var parsed = parseYaml(lines.join("\n"));
+  if(parsed.error) return;
+  var det = detect(parsed.doc, "");
+  det.groups.forEach(function(g){
+    if(!g || !/香港/.test(g.name||"") || !g.filter) return;
+    var cur = g["exclude-filter"]==null ? "" : String(g["exclude-filter"]);
+    if(cur.indexOf("中转")>=0) return;
+    var next = cur ? cur+"|中转" : "中转";
+    var block = null;
+    proxyGroupBlocks(lines).forEach(function(b){ if(b.name===g.name) block=b; });
+    if(!block){ skipped.push("「"+g.name+"」定位失败，未能自动补 exclude-filter 中转排除"); return; }
+    var exLine = findKeyLine(lines, block.start+1, block.end, "exclude-filter", block.indent+4);
+    if(exLine>=0){
+      lines[exLine] = " ".repeat(indentOf(lines[exLine])) + "exclude-filter: " + yamlQuote(next);
+    }else{
+      var fLine = findKeyLine(lines, block.start+1, block.end, "filter", block.indent+4);
+      var at = fLine>=0 ? fLine+1 : block.start+1;
+      lines.splice(at, 0, " ".repeat(block.indent+2) + "exclude-filter: " + yamlQuote(next));
+    }
+    changes.push("「"+g.name+"」已自动补 exclude-filter: \"中转\"（中转节点只进美国组，不串入香港组）");
+  });
+}
+
 /* ============ 应用修改 ============ */
 function applyChanges(originalText, subs, statics, lan, opts, singles, customRows){
   opts = opts || {};
@@ -2498,14 +2527,14 @@ function applyChanges(originalText, subs, statics, lan, opts, singles, customRow
     if(existingUrls[s.url]){
       var slot = existingUrls[s.url];
       if(fillProvider(lines, slot, s.url, prefix))
-        changes.push("订阅链接已在 provider「"+slot+"」中，仅更新其节点名前缀为「"+prefix+"」");
+        changes.push("订阅链接已在 provider「"+slot+"」中，槽位原有节点名前缀保持不变");
       else skipped.push("provider「"+slot+"」在原文中定位失败，未更新前缀");
       return;
     }
     if(placeholderSlots.length){
       var slot2 = placeholderSlots.shift();
       if(fillProvider(lines, slot2, s.url, prefix)){
-        changes.push("填入槽位「"+slot2+"」← "+s.region+(s.label?"·"+s.label:"")+"订阅，前缀「"+prefix+"」");
+        changes.push("填入槽位「"+slot2+"」← "+s.region+(s.label?"·"+s.label:"")+"订阅，槽位原有节点名前缀保持不变");
         existingUrls[s.url] = slot2;
       }else skipped.push("槽位「"+slot2+"」在原文中定位失败，"+s.region+"订阅未添加");
       return;
@@ -2527,6 +2556,8 @@ function applyChanges(originalText, subs, statics, lan, opts, singles, customRow
     addProvider(lines, newName, s.url, prefix, det.template, changes);
     existingUrls[s.url] = newName;
   });
+
+  ensureHongKongRelayExclude(lines, changes, skipped);
 
   /* --- 屏蔽关键词同步：配置里已有 exclude-filter 托管关键词时，新填/新增的 provider 一并带上 --- */
   var blockedKw = [];
@@ -2926,6 +2957,15 @@ function runChecks(text, subs, statics, lan, label, opts){
   var det = detect(doc, text);
   add("pass", "YAML 语法解析通过", label+"共 "+text.split("\n").length+" 行，识别为"+det.template+"。");
 
+  /* 硬检查：手机 Surfing 缺 external-controller 管理面板打不开；软路由由 LuCI 管理不要求 */
+  if(det.template==="Surfing 模板" || (opts && opts.target==="phone")){
+    if(doc["external-controller"])
+      add("pass", "管理面板 external-controller 已设置", String(doc["external-controller"])+(doc["external-ui"]?("，external-ui: "+doc["external-ui"]):"")+"。");
+    else
+      add("fail", "缺 external-controller，管理面板打不开",
+        "手机 Surfing 配置必须带 external-controller（如 0.0.0.0:9090）与 external-ui，缺了面板无法打开、配置也可能无法正常运行。请载入完整原版模板或补上这两项，不要用骨架模板上机。");
+  }
+
   var providers = (doc["proxy-providers"] && typeof doc["proxy-providers"]==="object") ? doc["proxy-providers"] : {};
   var providerNames = Object.keys(providers);
   var isOC = det.template==="OpenClash 模板";
@@ -3039,11 +3079,12 @@ function runChecks(text, subs, statics, lan, label, opts){
       var pn = providerByUrl[s.url] || null;
       if(opts.poolFromConfig && !pn) return; /* 已从配置删除的订阅不再模拟 */
       if(pn) matchedAny = true;
+      var effPrefix = pn ? ((providers[pn].override && providers[pn].override["additional-prefix"]) || "") : s.prefix;
       if(s.nodeNames.length){
-        s.nodeNames.forEach(function(n){ pushPool(s.prefix+n, n, s.region, s.prefix, pn); });
+        s.nodeNames.forEach(function(n){ pushPool(effPrefix+n, n, s.region, effPrefix, pn); });
       }else{
         simulated = true;
-        pushPool(s.prefix+"节点1", "节点1", s.region, s.prefix, pn);
+        pushPool(effPrefix+"节点1", "节点1", s.region, effPrefix, pn);
       }
     });
     if(opts.poolFromConfig && !matchedAny) addProviderPool();
@@ -3208,7 +3249,8 @@ function runChecks(text, subs, statics, lan, label, opts){
       return;
     }
     var target = regionGroups.filter(function(g){ return r.groupRe.test(g.name); });
-    var sample = s.prefix+"节点1";
+    var effP = ownProvider ? ((providers[ownProvider].override && providers[ownProvider].override["additional-prefix"]) || "") : s.prefix;
+    var sample = effP+"节点1";
     if(!target.length){
       add("warn", s.region+"订阅没有对应的地区组", "配置里找不到名称含「"+s.region+"」且带 filter 的策略组，节点只能在手动选择/延迟最低等组里出现。");
       return;
@@ -3217,16 +3259,19 @@ function runChecks(text, subs, statics, lan, label, opts){
       var fm = groupFilterMatches(g, sample), em = groupExcludeMatches(g, sample);
       if(fm===null || em===null) return; /* 上面已报告无法模拟 */
       if(fm && !em)
-        add("pass", "前缀「"+s.prefix+"」能命中「"+g.name+"」", "示例节点名「"+sample+"」通过 filter。");
+        add("pass", "前缀「"+effP+"」能命中「"+g.name+"」", "示例节点名「"+sample+"」通过 filter。");
+      else if(ownProvider && effP!==s.prefix && !s.nodeNames.length)
+        add("warn", "槽位原前缀「"+effP+"」保留，地区命中靠节点原名",
+          "填入已有槽位时不覆盖原前缀；节点原名带地区字样即可进「"+g.name+"」。未填节点名列表，无法用示例名验证，拉取测试填入节点名后可精确模拟。");
       else
-        add("fail", "前缀「"+s.prefix+"」命中不了「"+g.name+"」", "示例节点名「"+sample+"」被 filter 挡住，该地区组会是空的。把前缀改成含地区字样，如「"+autoPrefix(s.region,s.label)+"」。");
+        add("fail", "前缀「"+effP+"」命中不了「"+g.name+"」", "示例节点名「"+sample+"」被 filter 挡住，该地区组会是空的。把前缀改成含地区字样，如「"+autoPrefix(s.region,s.label)+"」。");
     });
     var mis = regionGroups.filter(function(g){
       if(r.groupRe.test(g.name)) return false;
       return groupFilterMatches(g, sample)===true && groupExcludeMatches(g, sample)!==true;
     });
     if(mis.length)
-      add("warn", "前缀「"+s.prefix+"」还会误命中其它地区组", mis.map(function(g){return g.name;}).join("、")+"。节点会同时出现在这些组里，检查前缀是否含其它地区字样。");
+      add("warn", "前缀「"+effP+"」还会误命中其它地区组", mis.map(function(g){return g.name;}).join("、")+"。节点会同时出现在这些组里，检查前缀是否含其它地区字样。");
   });
 
   /* 策略组引用完整性 + 重名 */
@@ -3830,14 +3875,39 @@ function syncCustomFromConfig(k, text){
   refreshCustomTargetOptions(k);
 }
 
-/* 示例模板（通用骨架，无真实链接） */
+/* Surfing 完整原版模板（管理面板/接管端口/完整组与规则，订阅槽位占位，无真实链接） */
 var SAMPLE = [
-"# 示例模板：Surfing 风格骨架，订阅槽位为占位链接",
+"# —————————",
+"# ==== Tips",
+"# 1. 修改配置文件保存时，需要重启服务/重载配置以生效.",
+"# 2. 如使用 SurfingTile 的配置覆写，当前配置文件的某些字段应保持原有的完整性结构，只新增不改旧原则",
+"# 3. “proxy-groups” 该代理组 “总模式” 位于 SurfingTile 覆写匹配字段，多语言用户可更改 “name” 为 \"TotalMode\",\"Total Mode\",\"GlobalMode\",\"Global Mode\",\"Общий режим\" 支持大小写。或者使用图标URL “/All.svg” 对该组覆写",
+"# 基础设置",
 "mixed-port: 7890",
+"redir-port: 7891",
+"tproxy-port: 1536",
+"ipv6: true",
 "mode: Rule",
 "allow-lan: true",
-"log-level: info",
+"disable-keep-alive: true",
+"geodata-mode: false",
+"geo-auto-update: true",
+"geo-update-interval: 24",
 "updatetime: &Time 86400",
+"geox-url:",
+"  asn: \"https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/GeoLite2-ASN.mmdb\"",
+"unified-delay: true",
+"tcp-concurrent: true",
+"log-level: silent # debug / silent",
+"find-process-mode: always",
+"proxy_fp: &proxy_fp",
+"  client-fingerprint: chrome",
+"external-controller: 0.0.0.0:9090 #修改端口后，如使用磁贴请重新正确设置API端口",
+"external-ui-url: \"https://github.com/Zephyruso/zashboard/releases/latest/download/dist.zip\"",
+"external-ui: \"./webroot/Zash/\"",
+"secret: \"\" # 面板访问密码，如在公网访问建议设置",
+"# —————————",
+"# 健康检查",
 "p: &p",
 "  type: http",
 "  interval: *Time",
@@ -3845,8 +3915,18 @@ var SAMPLE = [
 "    enable: true",
 "    url: https://www.gstatic.com/generate_204",
 "    interval: 300",
+"  proxy: 订阅更新",
+"  header: # 如遇订阅加载不出来请切换ua",
+"      User-Agent:  # 使用注释法由上到下 默认使用第一个",
+"        - \"ClashMetaForAndroid/2.11.2.Meta\"",
+"        - \"clash-verge/v2.2.3\"",
+"        - \"ClashforWindows/0.19.23\"",
+"        - \"clash.meta\"",
+"        - \"mihomo\"",
+"# —————————",
+"# 订阅地址相关（!!! 请勿删除此注释行，模块更新时将根据此行备份/还原您的订阅配置块 !!!）",
 "A: &A",
-"  filter: \"^(?!.*(套餐|重置|剩余|到期|订阅|流量|官网)).*$\"",
+"  filter: \"^(?!.*(套餐|重置|剩余|到期|订阅|群|账户|流量|有效期|时间|官网|失联|余额)).*$\"",
 "  use:",
 "  - \"1.主要地址\"",
 "  - \"2.备用地址\"",
@@ -3862,39 +3942,116 @@ var SAMPLE = [
 "    <<: *p",
 "    override:",
 "      additional-prefix: \"Main：\"",
+"      <<: *proxy_fp",
 "    path: \"./proxies/1.主要地址.yaml\"",
 "    url: \"此处引入您的Clash订阅链接地址\"",
 "  \"2.备用地址\":",
 "    <<: *p",
 "    override:",
 "      additional-prefix: \"Minor：\"",
+"      <<: *proxy_fp",
 "    path: \"./proxies/2.备用地址.yaml\"",
 "    url: \"此处引入您的Clash订阅链接地址\"",
 "  \"3.额外地址\":",
 "    <<: *p",
 "    override:",
 "      additional-prefix: \"Additi：\"",
+"      <<: *proxy_fp",
 "    path: \"./proxies/3.额外地址.yaml\"",
 "    url: \"此处引入您的Clash订阅链接地址\"",
+"# —————————",
+"# 节点记忆",
+"profile: # ← 此行位置请勿变动！此为模块更新时备份恢复订阅的【结束标记】 ↑",
+"  store-selected: true",
+"  store-fake-ip: true",
+"# —————————",
+"# 嗅探模块",
 "sniffer:",
 "  enable: true",
-"  skip-domain:",
+"  force-dns-mapping: true",
+"  parse-pure-ip: true",
+"  override-destination: true",
+"  sniff:",
+"    HTTP:",
+"      ports: [80, 8080-8880]",
+"    TLS:",
+"      ports: [443, 5228, 8443]",
+"    QUIC:",
+"      ports: [443, 8443]",
+"  force-domain:",
+"    - \"+.v2ex.com\"",
+"  skip-domain: # 如遇需内部通信的应用请放行该域名",
 "    - \"+.io.mi.com\"",
+"# —————————",
+"# 网卡模块",
+"# 如需使用 建议先阅读文档：https://wiki.metacubex.one/config/inbound/tun/",
 "tun:",
 "  enable: false",
+"  device: Meta",
 "  stack: gvisor",
+"  dns-hijack:",
+"    - any:53",
+"    - tcp://any:53",
+"  udp-timeout: 300",
 "  auto-route: true",
+"  auto-redirect: false",
+"  auto-detect-interface: true",
+"  # 如使用黑白名单这里需排除",
+"  # exclude-package 排除 / include-package 包含",
+"  exclude-package:",
+"#    - com.samsung.android.messaging # 三星专供 ↓ 范围",
+"#    - com.samsung.android.app.telephonyui",
+"#    - com.samsung.android.dialer",
+"#    - com.samsung.android.incallui",
+"#    - com.samsung.android.smartcallprovider",
+"#    - com.samsung.android.intellivoiceservice",
+"#    - com.android.settings",
+"#    - com.qti.qcc",
+"#    - com.sec.epdg",
+"#    - com.sec.imsservice # 三星专供 ↑ 范围",
+"    # 非三星用户不必理会，三星用户需自行取消注释 不可使用include-package",
+"# —————————",
+"# Host",
+"hosts: # 如有需求可以使用模块自带的本地挂载，不建议放这里",
+"  services.googleapis.cn: services.googleapis.com",
+"# —————————",
+"# DNS模块",
+"# 请勿随意变动！",
 "dns:",
 "  enable: true",
-"  enhanced-mode: fake-ip",
+"  ipv6: true",
+"  listen: 0.0.0.0:1053",
 "  fake-ip-range: 198.18.0.0/16",
+"  fake-ip-range6: fdfe:dcba:9876::/64",
+"  enhanced-mode: fake-ip # redir-host",
 "  fake-ip-filter:",
-"    - \"*.lan\"",
+"    - \"RULE-SET:CN_域\"",
+"    - \"RULE-SET:Private_域\"",
+"    - \"RULE-SET:GoogleFCM_域\"",
+"    - \"RULE-SET:自定义规则\"",
+"  proxy-server-nameserver:",
+"    - https://1.12.12.12:443/dns-query#🌐 本机·本地直连&h3=false",
+"    - https://120.53.53.53:443/dns-query#🌐 本机·本地直连&h3=false",
+"    - https://223.5.5.5:443/dns-query#🌐 本机·本地直连&h3=true",
+"    - https://223.6.6.6:443/dns-query#🌐 本机·本地直连&h3=true",
+"  nameserver-policy:",
+"    \"RULE-SET:CN_域,Microsoft_域,Apple_域\":",
+"      - https://1.12.12.12:443/dns-query#🌐 本机·本地直连&h3=false",
+"      - https://120.53.53.53:443/dns-query#🌐 本机·本地直连&h3=false",
+"      - https://223.5.5.5:443/dns-query#🌐 本机·本地直连&h3=true",
+"      - https://223.6.6.6:443/dns-query#🌐 本机·本地直连&h3=true",
 "  nameserver:",
-"    - https://8.8.8.8/dns-query",
+"    # Google",
+"    - https://8.8.8.8:443/dns-query#DNS连接&h3=true",
+"    - https://8.8.4.4:443/dns-query#DNS连接&h3=true",
+"    # Cloudflare",
+"    - https://1.1.1.1:443/dns-query#DNS连接&h3=false",
+"    - https://1.0.0.1:443/dns-query#DNS连接&h3=false",
 "  direct-nameserver:",
-"    - 223.5.5.5",
+"    - 1.12.12.12",
+"    - 223.6.6.6",
 "    - 192.168.1.1",
+"# —————————",
 "proxies:",
 "  - {name: 🌐 本机·本地直连, type: direct, udp: true}",
 "  - {name: ⛔️ 禁止·拒绝连接, type: reject}",
@@ -3904,52 +4061,345 @@ var SAMPLE = [
 "    proxies:",
 "      - 总模式",
 "      - ALL·延迟最低",
-"      - ALL·日本地区",
+"      - ALL·负载均衡",
+"      - ALL·故障转移",
+"      - ALL·中国台湾",
 "      - ALL·香港地区",
 "      - ALL·美国地区",
+"      - ALL·日本地区",
+"      - ALL·狮城地区",
 "      - ALL·其它地区",
+"      - ⛔️ 禁止·拒绝连接",
 "      - 🌐 本机·本地直连",
 "    <<: *A",
+"# —————————",
 "proxy-groups:",
 "  - name: 总模式",
+"    icon: \"https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/All.svg\"",
 "    type: select",
 "    proxies:",
 "      - ALL·延迟最低",
+"      - ALL·负载均衡",
+"      - ALL·故障转移",
 "      - ALL·日本地区",
-"      - ALL·香港地区",
+"      - ALL·中国台湾",
+"      - ALL·香港地区  ",
 "      - ALL·美国地区",
+"      - ALL·狮城地区",
 "      - ALL·其它地区",
 "      - 🌐 本机·本地直连",
-"  - name: 漏网之鱼",
+"  - name: 订阅更新",
+"    icon: \"https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/Update.svg\"",
+"    type: select",
+"    proxies:",
+"      - 🌐 本机·本地直连",
+"      - 总模式",
+"  - name: 小红书",
+"    icon: \"https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/XiaoHongShu.svg\"",
 "    <<: *proxy_groups",
+"  - name: 抖音",
+"    icon: \"https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/DouYin.svg\"",
+"    <<: *proxy_groups",
+"  - name: BiliBili",
+"    icon: \"https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/BiliBili.svg\"",
+"    <<: *proxy_groups",
+"  - name: Steam",
+"    icon: \"https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/Steam.svg\"",
+"    <<: *proxy_groups",
+"  - name: Apple",
+"    icon: \"https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/Apple.svg\"",
+"    <<: *proxy_groups",
+"  - name: Microsoft",
+"    icon: \"https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/Microsoft.svg\"",
+"    <<: *proxy_groups",
+"  - name: Telegram",
+"    icon: \"https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/Telegram.svg\"",
+"    <<: *proxy_groups",
+"  - name: Discord",
+"    icon: \"https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/Discord.svg\"",
+"    <<: *proxy_groups",
+"  - name: Spotify",
+"    icon: \"https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/Spotify.svg\"",
+"    <<: *proxy_groups",
+"  - name: TikTok",
+"    icon: \"https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/TikTok.svg\"",
+"    <<: *proxy_groups",
+"  - name: YouTube",
+"    icon: \"https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/YouTube.svg\"",
+"    <<: *proxy_groups",
+"  - name: Netflix",
+"    icon: \"https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/Netflix.svg\"",
+"    <<: *proxy_groups",
+"  - name: Google",
+"    icon: \"https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/Google.svg\"",
+"    <<: *proxy_groups",
+"  - name: GoogleFCM",
+"    icon: \"https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/GoogleFCM.svg\"",
+"    <<: *proxy_groups",
+"  - name: Facebook",
+"    icon: \"https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/Facebook.svg\"",
+"    <<: *proxy_groups",
+"  - name: OpenAI",
+"    icon: \"https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/OpenAI.svg\"",
+"    <<: *proxy_groups",
+"  - name: GitHub",
+"    icon: \"https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/GitHub.svg\"",
+"    <<: *proxy_groups",
+"  - name: Twitter(X)",
+"    icon: \"https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/Twitter.svg\"",
+"    <<: *proxy_groups",
+"  - name: DNS连接",
+"    icon: \"https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/DNS.svg\"",
+"    <<: *proxy_groups",
+"  - name: 漏网之鱼",
+"    icon: \"https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/HBASE-copy.svg\"",
+"    <<: *proxy_groups",
+"  - name: 广告拦截",
+"    icon: \"https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/No-ads-all.svg\"",
+"    type: select",
+"    proxies:",
+"      - PASS",
+"      - REJECT-DROP ",
+"      - ⛔️ 禁止·拒绝连接",
+"      - 🌐 DNS_Hijack",
+"  - name: WebRTC",
+"    icon: \"https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/WebRTC.svg\"",
+"    type: select",
+"    proxies:",
+"      - ⛔️ 禁止·拒绝连接",
+"      - 🌐 DNS_Hijack",
+"      - REJECT-DROP",
+"      - PASS",
 "  - name: ALL·延迟最低",
+"    icon: \"https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/Return.svg\"",
 "    type: url-test",
 "    <<: *A",
+"  - name: ALL·负载均衡",
+"    icon: \"https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/Return.svg\"",
+"    type: load-balance",
+"    strategy: round-robin",
+"    <<: *A",
+"  - name: ALL·故障转移",
+"    icon: \"https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/Return.svg\"",
+"    type: fallback",
+"    <<: *A",
 "  - name: ALL·日本地区",
-"    filter: \"(?i)(日本|东京|大阪|jp|japan)\"",
+"    icon: \"https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/JP.svg\"",
+"    filter: \"(?i)(日本|川日|东京|大阪|泉日|埼玉|沪日|深日|[^-]日|jp|japan)\"",
 "    <<: *All",
 "  - name: ALL·中国台湾",
-"    filter: \"(?i)(台|tw|taiwan|taipei)\"",
+"    icon: \"https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/CN.svg\"",
+"    filter: \"(?i)(台|新北|彰化|tw|taiwan|taipei)\"",
 "    <<: *All",
 "  - name: ALL·香港地区",
+"    icon: \"https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/HK.svg\"",
 "    filter: \"(?i)(港|hk|hong ?kong)\"",
 "    <<: *All",
 "  - name: ALL·美国地区",
-"    filter: \"(?i)(美|洛杉矶|硅谷|us|united ?states)\"",
+"    icon: \"https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/US.svg\"",
+"    filter: \"(?i)(美|波特兰|达拉斯|俄勒冈|凤凰城|费利蒙|硅谷|拉斯维加斯|洛杉矶|圣何塞|圣克拉拉|西雅图|芝加哥|us|united ?states)\"",
 "    <<: *All",
 "  - name: ALL·狮城地区",
+"    icon: \"https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/Singapore.svg\"",
 "    filter: \"(?i)(新加坡|坡|狮城|sg|singapore)\"",
 "    <<: *All",
 "  - name: ALL·其它地区",
+"    icon: \"https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/Globe.svg\"",
 "    filter: \".*\"",
-"    exclude-filter: \"(?i)(港|hk|日本|jp|美|us|台|tw|新加坡|sg)\"",
+"    exclude-filter: \"(?i)(港|hk|hong ?kong|日本|川日|东京|大阪|泉日|埼玉|沪日|深日|[^-]日|jp|japan|美|波特兰|达拉斯|俄勒冈|凤凰城|费利蒙|硅谷|拉斯维加斯|洛杉矶|圣何塞|圣克拉拉|西雅图|芝加哥|us|united ?states|台|新北|彰化|tw|taiwan|taipei|新加坡|坡|狮城|sg|singapore|灾|网易|netease|套餐|重置|剩余|到期|订阅|群|账户|流量|有效期|时间|官网|拒绝|dns|ch|网址|售|防失)\"",
 "    <<: *All",
+"  - name: 特殊地址",
+"    icon: \"https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/app/icon/User.svg\"",
+"    type: select",
+"    url: https://www.baidu.com/favicon.ico",
+"    interval: *Time",
+"    proxies:",
+"      - 🌐 本机·本地直连",
+"      - ⛔️ 禁止·拒绝连接",
+"# —————————",
+"rule-anchor:",
+"  Local: &Local",
+"    {type: file, behavior: classical, format: text}",
+"  Classical: &Classical",
+"    {type: http, behavior: classical, format: text, interval: *Time}",
+"  IPCIDR: &IPCIDR",
+"    {type: http, behavior: ipcidr, format: mrs, interval: *Time}",
+"  Domain: &Domain",
+"    {type: http, behavior: domain, format: mrs, interval: *Time}",
+"# —————————",
+"# Github Actions 每日自动同步跟随更新",
+"# 规则提供者: https://github.com/MetaCubeX/meta-rules-dat",
+"rule-providers:",
+"  自定义规则: # 主要用于广告/业务误杀自定义放行",
+"    <<: *Local",
+"    path: ./etc/自定义规则.list",
+"  WebRTC_端/域:",
+"    <<: *Classical",
+"    path: ./rules/WebRTC.list",
+"    url: \"https://cdn.jsdelivr.net/gh/GitMetaio/Surfing@main/box_bll/clash/rules/WebRTC.list\"",
+"  CN_IP:",
+"    <<: *IPCIDR",
+"    path: ./rules/CN_IP.mrs",
+"    url: \"https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo-lite/geoip/cn.mrs\"",
+"  CN_域:",
+"    <<: *Domain",
+"    path: ./rules/CN_域.mrs",
+"    url: \"https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/cn.mrs\"",
+"  No-ads-all_域:",
+"    <<: *Domain",
+"    path: ./rules/No-ads-all.mrs",
+"    url: \"https://cdn.jsdelivr.net/gh/TG-Twilight/AWAvenue-Ads-Rule@main/Filters/AWAvenue-Ads-Rule-Clash.mrs\"",
+"  XiaoHongShu_域:",
+"    <<: *Domain",
+"    path: ./rules/XiaoHongShu.mrs",
+"    url: \"https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/xiaohongshu.mrs\"",
+"  DouYin_域:",
+"    <<: *Domain",
+"    path: ./rules/DouYin.mrs",
+"    url: \"https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/douyin.mrs\"",
+"  BiliBili_域:",
+"    <<: *Domain",
+"    path: ./rules/BiliBili.mrs",
+"    url: \"https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/bilibili.mrs\"",
+"  BiliBili_IP:",
+"    <<: *IPCIDR",
+"    path: ./rules/BiliBili_IP.mrs",
+"    url: \"https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo-lite/geoip/bilibili.mrs\"",
+"  Steam_域:",
+"    <<: *Domain",
+"    path: ./rules/Steam.mrs",
+"    url: \"https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/steam.mrs\"",
+"  TikTok_域:",
+"    <<: *Domain",
+"    path: ./rules/TikTok.mrs",
+"    url: \"https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/tiktok.mrs\"",
+"  Spotify_域:",
+"    <<: *Domain",
+"    path: ./rules/Spotify.mrs",
+"    url: \"https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/spotify.mrs\"",
+"  Facebook_域:",
+"    <<: *Domain",
+"    path: ./rules/Facebook.mrs",
+"    url: \"https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/facebook.mrs\"",
+"  Facebook_IP:",
+"    <<: *IPCIDR",
+"    path: ./rules/Facebook_IP.mrs",
+"    url: \"https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo-lite/geoip/facebook.mrs\"",
+"  Telegram_域:",
+"    <<: *Domain",
+"    path: ./rules/Telegram.mrs",
+"    url: \"https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/telegram.mrs\"",
+"  Telegram_IP:",
+"    <<: *IPCIDR",
+"    path: ./rules/Telegram_IP.mrs",
+"    url: \"https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo-lite/geoip/telegram.mrs\"",
+"  YouTube_域:",
+"    <<: *Domain",
+"    path: ./rules/YouTube.mrs",
+"    url: \"https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/youtube.mrs\"",
+"  Google_域:",
+"    <<: *Domain",
+"    path: ./rules/Google.mrs",
+"    url: \"https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/google.mrs\"",
+"  Google_IP:",
+"    <<: *IPCIDR",
+"    path: ./rules/Google_IP.mrs",
+"    url: \"https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo-lite/geoip/google.mrs\"",
+"  GoogleFCM_域:",
+"    <<: *Domain",
+"    path: ./rules/GoogleFCM.mrs",
+"    url: \"https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/googlefcm.mrs\"",
+"  Microsoft_域:",
+"    <<: *Domain",
+"    path: ./rules/Microsoft.mrs",
+"    url: \"https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/microsoft.mrs\"",
+"  Apple_域:",
+"    <<: *Domain",
+"    path: ./rules/Apple.mrs",
+"    url: \"https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/apple.mrs\"",
+"  Apple_IP:",
+"    <<: *IPCIDR",
+"    path: ./rules/Apple_IP.mrs",
+"    url: \"https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo-lite/geoip/apple.mrs\"",
+"  OpenAI_域:",
+"    <<: *Domain",
+"    path: ./rules/OpenAI.mrs",
+"    url: \"https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/openai.mrs\"",
+"  Netflix_域:",
+"    <<: *Domain",
+"    path: ./rules/Netflix.mrs",
+"    url: \"https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/netflix.mrs\"",
+"  Netflix_IP:",
+"    <<: *IPCIDR",
+"    path: ./rules/Netflix_IP.mrs",
+"    url: \"https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo-lite/geoip/netflix.mrs\"",
+"  Discord_域:",
+"    <<: *Domain",
+"    path: ./rules/Discord.mrs",
+"    url: \"https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/discord.mrs\"",
+"  GitHub_域:",
+"    <<: *Domain",
+"    path: ./rules/GitHub.mrs",
+"    url: \"https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/github.mrs\"",
+"  Twitter_域:",
+"    <<: *Domain",
+"    path: ./rules/Twitter.mrs",
+"    url: \"https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/twitter.mrs\"",
+"  Twitter_IP:",
+"    <<: *IPCIDR",
+"    path: ./rules/Twitter_IP.mrs",
+"    url: \"https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo-lite/geoip/twitter.mrs\"",
+"  Private_域:",
+"    <<: *Domain",
+"    path: ./rules/Private.mrs",
+"    url: \"https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/private.mrs\"",
+"  Private_IP:",
+"    <<: *IPCIDR",
+"    path: ./rules/Private_IP.mrs",
+"    url: \"https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo-lite/geoip/private.mrs\"",
+"# —————————",
 "rules:",
 "  - DST-PORT,53,🌐 DNS_Hijack",
-"  - DST-PORT,853,漏网之鱼",
-"  - DOMAIN-SUFFIX,google.com,漏网之鱼",
+"  - DST-PORT,853,DNS连接",
+"  - RULE-SET,自定义规则,特殊地址",
+"  - RULE-SET,WebRTC_端/域,WebRTC",
+"  - RULE-SET,GoogleFCM_域,GoogleFCM",
+"  - RULE-SET,YouTube_域,YouTube",
+"  - RULE-SET,Google_域,Google",
+"  - RULE-SET,Google_IP,Google,no-resolve",
+"  - RULE-SET,No-ads-all_域,广告拦截",
+"  - PROCESS-NAME,com.ss.android.ugc.aweme,抖音",
+"  - RULE-SET,DouYin_域,抖音",
+"  - PROCESS-NAME,com.xingin.xhs,小红书",
+"  - RULE-SET,XiaoHongShu_域,小红书",
+"  - PROCESS-NAME,tv.danmaku.bili,BiliBili",
+"  - RULE-SET,BiliBili_域,BiliBili",
+"  - RULE-SET,BiliBili_IP,BiliBili,no-resolve",
+"  - RULE-SET,Steam_域,Steam",
+"  - RULE-SET,GitHub_域,GitHub",
+"  - RULE-SET,Discord_域,Discord",
+"  - RULE-SET,TikTok_域,TikTok",
+"  - RULE-SET,Twitter_域,Twitter(X)",
+"  - RULE-SET,Twitter_IP,Twitter(X),no-resolve",
+"  - RULE-SET,Netflix_域,Netflix",
+"  - RULE-SET,Netflix_IP,Netflix,no-resolve",
+"  - RULE-SET,Spotify_域,Spotify",
+"  - RULE-SET,Facebook_域,Facebook",
+"  - RULE-SET,Facebook_IP,Facebook,no-resolve",
+"  - RULE-SET,OpenAI_域,OpenAI",
+"  - RULE-SET,Apple_域,Apple",
+"  - RULE-SET,Apple_IP,Apple,no-resolve",
+"  - RULE-SET,Microsoft_域,Microsoft",
+"  - RULE-SET,Telegram_域,Telegram",
+"  - RULE-SET,Telegram_IP,Telegram,no-resolve",
+"  - RULE-SET,Private_域,🌐 本机·本地直连",
+"  - RULE-SET,Private_IP,🌐 本机·本地直连,no-resolve",
+"  - RULE-SET,CN_域,🌐 本机·本地直连",
+"  - RULE-SET,CN_IP,🌐 本机·本地直连",
 "  - MATCH,漏网之鱼",
-""].join("\n");
+"# —————————",
+""
+].join("\n");
 
 /* OpenClash 原版模板（Custom_OpenClash_Rules 标准版结构重建：无 mode/dns/tun，由 LuCI 管理） */
 var OPENCLASH = [
@@ -4187,8 +4637,8 @@ function buildTarget(t){
   + '<div class="toggles" style="margin-top:12px">'
   + '<label><input type="checkbox" id="'+k+'-opt-subs" checked>应用订阅</label>'
   + '<label><input type="checkbox" id="'+k+'-opt-singles" checked>应用单个节点链接</label>'
-  + '<label><input type="checkbox" id="'+k+'-opt-statics" checked>应用内网节点</label>'
-  + '<label><input type="checkbox" id="'+k+'-opt-lan" checked>应用直连规则</label>'
+  + '<label><input type="checkbox" id="'+k+'-opt-statics">应用内网节点</label>'
+  + '<label><input type="checkbox" id="'+k+'-opt-lan">应用直连规则</label>'
   + '<label><input type="checkbox" id="'+k+'-opt-custom" checked>应用自定义分流</label>'
   + '</div>'
   + '<div class="row-btns">'
@@ -4200,7 +4650,7 @@ function buildTarget(t){
   /* 2 订阅 */
   + '<section class="card" id="'+k+'-sec-subs">'
   + '<div class="step-head"><span class="step-num">2</span><h2>订阅（添加 / 删除）</h2></div>'
-  + '<p class="step-desc">在这里添加'+short+'的订阅：优先填入模板已有的 provider 槽位（占位链接），槽位不够时自动新增 provider 并同步加入 use 列表。节点名前缀写进 <span class="mono">override.additional-prefix</span>——节点原名常没有地区字样，不加前缀地区组 filter 筛选不到。每条订阅可点「拉取测试」验证可达并自动填节点名。删除订阅行点行右上角「删除」；已经应用写入配置的整条订阅，到下方「5 节点管理」删除。</p>'
+  + '<p class="step-desc">在这里添加'+short+'的订阅：优先填入模板已有的 provider 槽位（占位链接），槽位不够时自动新增 provider 并同步加入 use 列表。填入已有槽位时保留槽位原有前缀（如 Main：/Minor：/Additi：），不覆盖；新增 provider 时才写地区前缀。每条订阅可点「拉取测试」验证可达并自动填节点名。删除订阅行点行右上角「删除」；已经应用写入配置的整条订阅，到下方「5 节点管理」删除。</p>'
   + '<div id="'+k+'-subRows"></div>'
   + '<button type="button" class="small" id="'+k+'-addSubBtn">＋ 再加一条订阅</button>'
   + '<details class="orig-box">'
@@ -4258,12 +4708,12 @@ function buildTarget(t){
       : '')
   + '</div></div>'
   + '<div class="toggles">'
-  + '<label><input type="checkbox" id="'+k+'-optRules" checked>插入直连规则（rules 最前面）</label>'
+  + '<label><input type="checkbox" id="'+k+'-optRules">插入直连规则（rules 最前面）</label>'
   + (k==="phone"
-      ? '<label><input type="checkbox" id="'+k+'-optFakeIp" checked>域名加入 dns.fake-ip-filter</label>'
-        + '<label><input type="checkbox" id="'+k+'-optSniffer" checked>域名加入 sniffer.skip-domain</label>'
-        + '<label><input type="checkbox" id="'+k+'-optGateway" checked>替换 direct-nameserver 旧网关</label>'
-        + '<label><input type="checkbox" id="'+k+'-optTun" checked>TUN 加 route-exclude-address 网段</label>'
+      ? '<label><input type="checkbox" id="'+k+'-optFakeIp">域名加入 dns.fake-ip-filter</label>'
+        + '<label><input type="checkbox" id="'+k+'-optSniffer">域名加入 sniffer.skip-domain</label>'
+        + '<label><input type="checkbox" id="'+k+'-optGateway">替换 direct-nameserver 旧网关</label>'
+        + '<label><input type="checkbox" id="'+k+'-optTun">TUN 加 route-exclude-address 网段</label>'
       : '')
   + '</div>'
   + '<h3 class="sub-h">自定义分流（指定网站走指定策略组）</h3>'

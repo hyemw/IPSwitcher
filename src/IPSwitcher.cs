@@ -323,7 +323,7 @@ namespace IPSwitcher
             this.Controls.Add(lblTitle);
 
             Label lblSub = new Label();
-            lblSub.Text = "IPSwitcher · v2.4.0";
+            lblSub.Text = "IPSwitcher · v2.4.1";
             lblSub.Font = subFont;
             lblSub.ForeColor = subTextColor;
             lblSub.AutoSize = true;
