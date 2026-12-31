@@ -10,8 +10,11 @@
 //   · IPv6 禁用改为可选开关（默认关）；DNS 独立设置，支持主+备
 //   · 热键冲突明确提示、防长按重复触发、防重复启动
 //   · 可选开机自启（计划任务，登录后自动进托盘，不弹 UAC）
-//   · 离线模式：去掉网关断外网保留局域网（Ctrl+Alt+4）；彻底断网禁用网卡（Ctrl+Alt+5）
-//   · 命令行：IPSwitcher.exe --tray / --mode 1|2|3|4|5（可做桌面快捷方式）
+//   · 命令行：IPSwitcher.exe --tray / --mode 1|2|3（可做桌面快捷方式）
+//  v2.5.0 新增：
+//   · 叠加 IP：主 IP 保留，再绑一个副 IP（刷机/调试旁路由不用切来切去），可删除，操作后回读验证
+//   · 旁路网关：一键开/关 Windows IP 转发 + 防火墙放行，别的设备网关填本机 IP 即可；
+//     只做转发层，代理由用户自己的 Clash TUN 接管；关时恢复开启前的原值
 //  编译：.NET Framework 4.x 或 .NET 6+ (net*-windows) WinForms 均可
 // ============================================================
 using System;
@@ -25,6 +28,7 @@ using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
+using Microsoft.Win32;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -100,7 +104,12 @@ namespace IPSwitcher
         public string Mode2Dns { get; set; }
         public string LastAdapter { get; set; }
         public bool DisableIPv6 { get; set; }
-        public bool CloseToTray { get; set; }
+        public string ExtraIP { get; set; }
+        public string NodeRoute { get; set; }
+        public string ExtraMask { get; set; }
+        // 旁路网关开启前的原值（关闭时恢复；空字符串=未记录/注册表原本无此值）
+        public string GatewayOrigRouter { get; set; }
+        public string GatewayOrigForwarding { get; set; }
 
         public AppConfig()
         {
@@ -116,7 +125,10 @@ namespace IPSwitcher
             Mode2Dns = "192.168.5.7,223.5.5.5";
             LastAdapter = "";
             DisableIPv6 = false; // v2 改为可选，默认不禁用 IPv6
-            CloseToTray = true; // 点关闭默认隐藏到托盘，可在界面改成直接退出
+            ExtraIP = "192.168.1.2";
+            ExtraMask = "255.255.255.0";
+            GatewayOrigRouter = "";
+            GatewayOrigForwarding = "";
         }
     }
 
@@ -130,7 +142,6 @@ namespace IPSwitcher
         public string Gateway;
         public List<string> DnsList = new List<string>();
         public bool IsDynamicDns;
-        public bool IsEnabled = true;
     }
 
     public class CmdResult
@@ -155,7 +166,6 @@ namespace IPSwitcher
         private TextBox txtDns;
         private CheckBox chkDisableIPv6;
         private CheckBox chkAutoStart;
-        private CheckBox chkCloseToTray;
         private Button btnApply;
         private Button btnSave;
         private Button btnUndo;
@@ -164,10 +174,22 @@ namespace IPSwitcher
         private Label lblCurrent;
         private Label lblStatus;
         private Label lblHotkeyInfo;
+        private TextBox txtExtraIP;
+        private TextBox txtExtraIP2;
+        private TextBox txtNodeRoute;
+        private TextBox txtExtraMask;
+        private Button btnAddExtraIP;
+        private Button btnDelExtraIP;
+        private Label lblExtraStatus;
+        private Button btnGatewayToggle;
+        private Label lblGatewayStatus;
+        private bool extraBusy;
+        private bool gatewayBusy;
+        private bool gatewayOn;
 
         private NotifyIcon notifyIcon;
         private ContextMenuStrip trayMenu;
-        private ToolStripMenuItem trayMode1, trayMode2, trayMode3, trayMode4, trayMode5, trayUndo;
+        private ToolStripMenuItem trayMode1, trayMode2, trayMode3, trayUndo;
 
         private AppConfig config;
         private readonly string configDir;
@@ -201,8 +223,6 @@ namespace IPSwitcher
         const int HOTKEY_MODE1_ID = 9001;
         const int HOTKEY_MODE2_ID = 9002;
         const int HOTKEY_MODE3_ID = 9003;
-        const int HOTKEY_MODE4_ID = 9004;
-        const int HOTKEY_MODE5_ID = 9005;
         const int WM_HOTKEY = 0x0312;
 
         public const int WM_NCLBUTTONDOWN = 0xA1;
@@ -226,8 +246,12 @@ namespace IPSwitcher
             RefreshModeItems();
             SelectMode(0);
             chkDisableIPv6.Checked = config.DisableIPv6;
-            chkCloseToTray.Checked = config.CloseToTray;
+            txtExtraIP.Text = config.ExtraIP;
+            txtNodeRoute.Text = config.NodeRoute ?? "";
+            txtExtraMask.Text = config.ExtraMask;
             RefreshCurrentStatus();
+            RefreshExtraIpStatus();
+            RefreshGatewayStatusAsync();
             CheckAutoStartState();
 
             // 全局热键 Ctrl+Alt+1/2/3，注册失败要明确告诉用户
@@ -238,10 +262,6 @@ namespace IPSwitcher
                 failed.Add("Ctrl+Alt+2");
             if (!RegisterHotKey(this.Handle, HOTKEY_MODE3_ID, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, (int)Keys.D3))
                 failed.Add("Ctrl+Alt+3");
-            if (!RegisterHotKey(this.Handle, HOTKEY_MODE4_ID, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, (int)Keys.D4))
-                failed.Add("Ctrl+Alt+4");
-            if (!RegisterHotKey(this.Handle, HOTKEY_MODE5_ID, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, (int)Keys.D5))
-                failed.Add("Ctrl+Alt+5");
             if (failed.Count > 0)
                 SetStatus("热键 " + string.Join("、", failed.ToArray()) + " 已被其他程序占用，热键切换不可用（托盘菜单仍可切换）。", Color.FromArgb(227, 116, 0));
 
@@ -261,7 +281,7 @@ namespace IPSwitcher
             t.IsBackground = true;
             t.Start();
 
-            // 命令行参数：--tray 静默进托盘；--mode 1|2|3|4|5 启动即切换（4=离线保留局域网，5=彻底断网）
+            // 命令行参数：--tray 静默进托盘；--mode 1|2|3 启动即切换
             bool startTray = false;
             int startMode = -1;
             for (int i = 0; i < args.Length; i++)
@@ -270,7 +290,7 @@ namespace IPSwitcher
                 if (args[i] == "--mode" && i + 1 < args.Length)
                 {
                     int m;
-                    if (int.TryParse(args[i + 1], out m) && m >= 1 && m <= 5) startMode = m - 1;
+                    if (int.TryParse(args[i + 1], out m) && m >= 1 && m <= 3) startMode = m - 1;
                 }
             }
             if (startTray || startMode >= 0)
@@ -287,7 +307,7 @@ namespace IPSwitcher
         private void InitializeComponent()
         {
             this.Text = "网关切换";
-            this.Size = new Size(460, 792);
+            this.Size = new Size(460, 920);
             this.FormBorderStyle = FormBorderStyle.None;
             this.StartPosition = FormStartPosition.CenterScreen;
             this.BackColor = bgColor;
@@ -305,63 +325,49 @@ namespace IPSwitcher
             int pad = 24, contentW = this.Width - pad * 2;
 
             // ---- 头部 ----
-            PictureBox picIcon = new PictureBox();
-            picIcon.Size = new Size(44, 44);
-            picIcon.Location = new Point(pad, 22);
-            picIcon.SizeMode = PictureBoxSizeMode.StretchImage;
-            try { picIcon.Image = Icon.ExtractAssociatedIcon(Application.ExecutablePath).ToBitmap(); } catch { }
-            picIcon.MouseDown += new MouseEventHandler(Form_MouseDown);
-            this.Controls.Add(picIcon);
-
             lblTitle = new Label();
             lblTitle.Text = "网关切换";
             lblTitle.Font = titleFont;
             lblTitle.ForeColor = textColor;
             lblTitle.AutoSize = true;
-            lblTitle.Location = new Point(pad + 56, 20);
+            lblTitle.Location = new Point(pad, 22);
             lblTitle.MouseDown += new MouseEventHandler(Form_MouseDown);
             this.Controls.Add(lblTitle);
 
             Label lblSub = new Label();
-            lblSub.Text = "IPSwitcher · v2.4.1";
+            lblSub.Text = "Network Node Controller";
             lblSub.Font = subFont;
             lblSub.ForeColor = subTextColor;
             lblSub.AutoSize = true;
-            lblSub.Location = new Point(pad + 58, 58);
+            lblSub.Location = new Point(pad + 2, 62);
             this.Controls.Add(lblSub);
-
-            MaterialButton btnMin = new MaterialButton();
-            btnMin.Text = "—";
-            btnMin.Font = new Font("Segoe UI", 11F);
-            btnMin.Size = new Size(34, 34);
-            btnMin.Radius = 17;
-            btnMin.Location = new Point(this.Width - pad - 76, 24);
-            btnMin.FillColor = cardColor;
-            btnMin.BorderColor = borderColor;
-            btnMin.ForeColor = subTextColor;
-            btnMin.Click += delegate { this.WindowState = FormWindowState.Minimized; };
-            this.Controls.Add(btnMin);
 
             btnClose = new MaterialButton();
             btnClose.Text = "✕";
             btnClose.Font = new Font("Segoe UI", 11F);
-            btnClose.Size = new Size(34, 34);
-            ((MaterialButton)btnClose).Radius = 17;
-            btnClose.Location = new Point(this.Width - pad - 34, 24);
-            ((MaterialButton)btnClose).FillColor = cardColor;
-            ((MaterialButton)btnClose).BorderColor = borderColor;
-            btnClose.ForeColor = Color.FromArgb(217, 48, 37);
-            btnClose.Click += new EventHandler(delegate
-            {
-                if (config != null && config.CloseToTray) HideToTray();
-                else ExitApplication();
-            });
+            btnClose.Size = new Size(36, 36);
+            btnClose.Location = new Point(this.Width - pad - 36, 24);
+            ((MaterialButton)btnClose).FillColor = bgColor;
+            ((MaterialButton)btnClose).BorderColor = bgColor;
+            btnClose.ForeColor = subTextColor;
+            btnClose.Click += new EventHandler(delegate { HideToTray(); });
             this.Controls.Add(btnClose);
+
+            MaterialButton btnSub = new MaterialButton();
+            btnSub.Text = "YAML 节点工具";
+            btnSub.Font = new Font("Microsoft YaHei UI", 9F, FontStyle.Bold);
+            btnSub.Size = new Size(92, 36);
+            btnSub.Location = new Point(this.Width - pad - 136, 24);
+            btnSub.FillColor = cardColor;
+            btnSub.BorderColor = borderColor;
+            btnSub.ForeColor = accentColor;
+            btnSub.Click += delegate { OpenSubscriptionConverter(); };
+            this.Controls.Add(btnSub);
 
             // ---- 当前状态卡片 ----
             RoundedPanel statusCard = new RoundedPanel();
-            statusCard.Location = new Point(pad, 92);
-            statusCard.Size = new Size(contentW, 72);
+            statusCard.Location = new Point(pad, 86);
+            statusCard.Size = new Size(contentW, 62);
             statusCard.FillColor = cardColor;
             statusCard.BorderColor = borderColor;
             statusCard.Radius = 16;
@@ -391,27 +397,15 @@ namespace IPSwitcher
             lblCurrentSub.Location = new Point(46, 42);
             statusCard.Controls.Add(lblCurrentSub);
 
-            MaterialButton btnSub = new MaterialButton();
-            btnSub.Text = "YAML 工具";
-            btnSub.Font = new Font("Microsoft YaHei UI", 9F, FontStyle.Bold);
-            btnSub.Size = new Size(88, 36);
-            btnSub.Radius = 18;
-            btnSub.Location = new Point(contentW - 104, 18);
-            btnSub.FillColor = Color.FromArgb(232, 240, 254);
-            btnSub.BorderColor = Color.FromArgb(232, 240, 254);
-            btnSub.ForeColor = accentColor;
-            btnSub.Click += delegate { OpenSubscriptionConverter(); };
-            statusCard.Controls.Add(btnSub);
-
             // ---- 网卡 ----
-            int y = 182;
+            int y = 160;
             AddLabel("目标网卡", pad, y, labelFont);
             cmbAdapters = CreateComboBox(pad, y + 22, contentW, nameFont);
-            cmbAdapters.SelectedIndexChanged += delegate { RefreshCurrentStatus(); };
+            cmbAdapters.SelectedIndexChanged += delegate { RefreshCurrentStatus(); RefreshExtraIpStatus(); RefreshGatewayStatusAsync(); };
             this.Controls.Add(cmbAdapters);
 
             // ---- 模式分段选择 ----
-            y = 256;
+            y = 226;
             RoundedPanel seg = new RoundedPanel();
             seg.Location = new Point(pad, y);
             seg.Size = new Size(contentW, 44);
@@ -420,43 +414,34 @@ namespace IPSwitcher
             seg.Radius = 22;
             this.Controls.Add(seg);
 
-            modeButtons = new MaterialButton[5];
-            int segW = (contentW - 8) / 5;
-            for (int i = 0; i < 5; i++)
+            modeButtons = new MaterialButton[3];
+            int segW = (contentW - 8) / 3;
+            for (int i = 0; i < 3; i++)
             {
                 int idx = i;
                 MaterialButton b = new MaterialButton();
                 b.Size = new Size(segW, 36);
                 b.Location = new Point(4 + i * segW, 4);
                 b.Radius = 18;
-                b.Font = new Font("Microsoft YaHei UI", 9.5F, FontStyle.Bold);
-                b.IconKind = idx;
+                b.Font = new Font("Microsoft YaHei UI", 10F, FontStyle.Bold);
                 b.Click += delegate { SelectMode(idx); };
                 modeButtons[i] = b;
                 seg.Controls.Add(b);
             }
 
-            Label lblSegHint = new Label();
-            lblSegHint.Text = "离线 = 断外网保留局域网 · 断网 = 禁用网卡";
-            lblSegHint.Font = new Font("Microsoft YaHei UI", 8.5F);
-            lblSegHint.ForeColor = Color.FromArgb(128, 134, 139);
-            lblSegHint.AutoSize = true;
-            lblSegHint.Location = new Point(pad + 88, 308);
-            this.Controls.Add(lblSegHint);
-
             // ---- 输入字段 ----
-            y = 336;
+            y = 282;
             AddLabel("模式名称", pad, y, labelFont);
             txtName = CreateTextField(pad, y + 22, contentW, nameFont);
 
             int halfW = (contentW - 12) / 2;
-            y = 412;
+            y = 350;
             AddLabel("IPv4 地址", pad, y, labelFont);
             txtIP = CreateTextField(pad, y + 22, halfW, inputFont);
             AddLabel("子网掩码", pad + halfW + 12, y, labelFont);
             txtMask = CreateTextField(pad + halfW + 12, y + 22, halfW, inputFont);
 
-            y = 488;
+            y = 418;
             AddLabel("网关", pad, y, labelFont);
             txtGateway = CreateTextField(pad, y + 22, halfW, inputFont);
             AddLabel("DNS（主, 备）", pad + halfW + 12, y, labelFont);
@@ -477,26 +462,76 @@ namespace IPSwitcher
             };
 
             // ---- 选项（短标题 + 说明，不再截断）----
-            y = 564;
+            y = 484;
             chkDisableIPv6 = CreateOption(pad, y, "切换时禁用 IPv6", "防止流量绕过所选网关");
-            y = 598;
+            y = 514;
             chkAutoStart = CreateOption(pad, y, "开机自动启动", "登录后自动进入托盘，不弹 UAC");
             chkAutoStart.CheckedChanged += new EventHandler(ChkAutoStart_CheckedChanged);
-            y = 632;
-            chkCloseToTray = CreateOption(pad, y, "点关闭时隐藏到托盘", "关掉则点 ✕ 直接退出");
-            chkCloseToTray.CheckedChanged += delegate
-            {
-                config.CloseToTray = chkCloseToTray.Checked;
-                SaveConfig();
-            };
+
+            // ---- 叠加 IP（v2.5.0：主 IP 保留，再绑一个副 IP）----
+            y = 546;
+            AddLabel("叠加 IP（主 IP 不动，再加一个副 IP，刷机/调试旁路由用）", pad, y, labelFont);
+            txtExtraIP = CreateTextField(pad, y + 22, 150, inputFont);
+            txtExtraMask = CreateTextField(pad + 162, y + 22, 110, inputFont);
+            btnAddExtraIP = new MaterialButton();
+            btnAddExtraIP.Text = "添加副 IP";
+            btnAddExtraIP.Size = new Size(128, 40);
+            btnAddExtraIP.Location = new Point(pad + 284, y + 22);
+            ((MaterialButton)btnAddExtraIP).FillColor = accentColor;
+            ((MaterialButton)btnAddExtraIP).BorderColor = accentColor;
+            btnAddExtraIP.ForeColor = Color.White;
+            btnAddExtraIP.Font = new Font("Microsoft YaHei UI", 10F, FontStyle.Bold);
+            btnAddExtraIP.Click += new EventHandler(BtnAddExtraIP_Click);
+            this.Controls.Add(btnAddExtraIP);
+            btnDelExtraIP = new MaterialButton();
+            btnDelExtraIP.Text = "删除副 IP";
+            btnDelExtraIP.Size = new Size(128, 36);
+            btnDelExtraIP.Location = new Point(pad + 284, y + 70);
+            ((MaterialButton)btnDelExtraIP).FillColor = cardColor;
+            ((MaterialButton)btnDelExtraIP).BorderColor = borderColor;
+            btnDelExtraIP.ForeColor = subTextColor;
+            btnDelExtraIP.Font = new Font("Microsoft YaHei UI", 10F);
+            btnDelExtraIP.Click += new EventHandler(BtnDelExtraIP_Click);
+            this.Controls.Add(btnDelExtraIP);
+            lblExtraStatus = new Label();
+            lblExtraStatus.Text = "当前地址读取中…";
+            lblExtraStatus.Font = subFont;
+            lblExtraStatus.ForeColor = subTextColor;
+            lblExtraStatus.Size = new Size(110, 40);
+            txtExtraIP2 = CreateTextField(pad, y + 68, 150, inputFont);
+            txtExtraIP2.Text = "192.168.52.5";
+            lblExtraStatus.Location = new Point(pad + 162, y + 68);
+            this.Controls.Add(lblExtraStatus);
+
+            // ---- 旁路网关（v2.5.0：只做转发层，代理靠 Clash TUN）----
+            y = 664;
+            AddLabel("旁路网关：下方填节点域名/IP（逗号分隔），开启时自动加直连路由防环路", pad, y, labelFont);
+            btnGatewayToggle = new MaterialButton();
+            btnGatewayToggle.Text = "开启旁路网关";
+            btnGatewayToggle.Size = new Size(150, 40);
+            txtNodeRoute = CreateTextField(pad, y + 22, contentW, inputFont);
+            txtNodeRoute.Text = "";
+            btnGatewayToggle.Location = new Point(pad, y + 66);
+            ((MaterialButton)btnGatewayToggle).FillColor = cardColor;
+            ((MaterialButton)btnGatewayToggle).BorderColor = borderColor;
+            btnGatewayToggle.ForeColor = accentColor;
+            btnGatewayToggle.Font = new Font("Microsoft YaHei UI", 10F, FontStyle.Bold);
+            btnGatewayToggle.Click += new EventHandler(BtnGatewayToggle_Click);
+            this.Controls.Add(btnGatewayToggle);
+            lblGatewayStatus = new Label();
+            lblGatewayStatus.Text = "状态读取中…";
+            lblGatewayStatus.Font = subFont;
+            lblGatewayStatus.ForeColor = subTextColor;
+            lblGatewayStatus.Size = new Size(contentW - 162, 40);
+            lblGatewayStatus.Location = new Point(pad + 162, y + 68);
+            this.Controls.Add(lblGatewayStatus);
 
             // ---- 操作按钮 ----
-            y = 672;
+            y = 786;
             btnSave = new MaterialButton();
             btnSave.Text = "保存配置";
             btnSave.Size = new Size(104, 44);
             btnSave.Location = new Point(pad, y);
-            ((MaterialButton)btnSave).Radius = 22;
             ((MaterialButton)btnSave).FillColor = cardColor;
             ((MaterialButton)btnSave).BorderColor = borderColor;
             btnSave.ForeColor = accentColor;
@@ -508,7 +543,6 @@ namespace IPSwitcher
             btnApply.Text = "执行切换";
             btnApply.Size = new Size(168, 44);
             btnApply.Location = new Point(pad + 116, y);
-            ((MaterialButton)btnApply).Radius = 22;
             ((MaterialButton)btnApply).FillColor = accentColor;
             ((MaterialButton)btnApply).BorderColor = accentColor;
             btnApply.ForeColor = Color.White;
@@ -520,7 +554,6 @@ namespace IPSwitcher
             btnUndo.Text = "撤销上次";
             btnUndo.Size = new Size(104, 44);
             btnUndo.Location = new Point(pad + 296, y);
-            ((MaterialButton)btnUndo).Radius = 22;
             ((MaterialButton)btnUndo).FillColor = cardColor;
             ((MaterialButton)btnUndo).BorderColor = borderColor;
             btnUndo.ForeColor = subTextColor;
@@ -539,13 +572,12 @@ namespace IPSwitcher
             this.Controls.Add(lblStatus);
 
             lblHotkeyInfo = new Label();
-            lblHotkeyInfo.Text = "热键 Ctrl+Alt+1/2 线路 · 3 DHCP · 4 离线(留局域网) · 5 彻底断网。点 ✕ 隐藏到托盘。";
+            lblHotkeyInfo.Text = "热键 Ctrl+Alt+1 / 2 / 3(DHCP)，托盘右键也可切换。点 ✕ 隐藏到托盘。";
             lblHotkeyInfo.ForeColor = Color.FromArgb(128, 134, 139);
             lblHotkeyInfo.Font = new Font("Microsoft YaHei UI", 8.5F);
             lblHotkeyInfo.Size = new Size(contentW, 20);
             lblHotkeyInfo.Location = new Point(pad, y + 90);
             this.Controls.Add(lblHotkeyInfo);
-
 
             InitializeTrayIcon();
         }
@@ -561,6 +593,13 @@ namespace IPSwitcher
             chk.Cursor = Cursors.Hand;
             this.Controls.Add(chk);
 
+            Label d = new Label();
+            d.Text = desc;
+            d.Font = new Font("Microsoft YaHei UI", 9F);
+            d.ForeColor = subTextColor;
+            d.AutoSize = true;
+            d.Location = new Point(x + 170, y + 2);
+            this.Controls.Add(d);
             return chk;
         }
 
@@ -595,15 +634,11 @@ namespace IPSwitcher
             trayMode1 = new ToolStripMenuItem("模式一", null, async delegate { await SwitchModeAsync(0, true); });
             trayMode2 = new ToolStripMenuItem("模式二", null, async delegate { await SwitchModeAsync(1, true); });
             trayMode3 = new ToolStripMenuItem("DHCP 自动获取", null, async delegate { await SwitchModeAsync(2, true); });
-            trayMode4 = new ToolStripMenuItem("离线（保留局域网）", null, async delegate { await SwitchModeAsync(3, true); });
-            trayMode5 = new ToolStripMenuItem("彻底断网（禁用网卡）", null, async delegate { await SwitchModeAsync(4, true); });
             trayUndo = new ToolStripMenuItem("撤销上次切换", null, new EventHandler(BtnUndo_Click));
             trayUndo.Enabled = false;
             trayMenu.Items.Add(trayMode1);
             trayMenu.Items.Add(trayMode2);
             trayMenu.Items.Add(trayMode3);
-            trayMenu.Items.Add(trayMode4);
-            trayMenu.Items.Add(trayMode5);
             trayMenu.Items.Add(trayUndo);
             trayMenu.Items.Add(new ToolStripSeparator());
             trayMenu.Items.Add("YAML 节点添加与检查", null, delegate { OpenSubscriptionConverter(); });
@@ -644,14 +679,13 @@ namespace IPSwitcher
             {
                 balloonShown = true;
                 notifyIcon.ShowBalloonTip(3000, "网络控制器已隐藏",
-                    "程序仍在后台运行，Ctrl+Alt+1~5 或托盘右键可切换网关/离线/断网。", ToolTipIcon.Info);
+                    "程序仍在后台运行，Ctrl+Alt+1/2/3 或托盘右键可切换网关。", ToolTipIcon.Info);
             }
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
-            if (!exiting && e.CloseReason == CloseReason.UserClosing &&
-                config != null && config.CloseToTray)
+            if (!exiting && e.CloseReason == CloseReason.UserClosing)
             {
                 e.Cancel = true;
                 HideToTray();
@@ -675,8 +709,6 @@ namespace IPSwitcher
             UnregisterHotKey(this.Handle, HOTKEY_MODE1_ID);
             UnregisterHotKey(this.Handle, HOTKEY_MODE2_ID);
             UnregisterHotKey(this.Handle, HOTKEY_MODE3_ID);
-            UnregisterHotKey(this.Handle, HOTKEY_MODE4_ID);
-            UnregisterHotKey(this.Handle, HOTKEY_MODE5_ID);
             Application.Exit();
         }
 
@@ -689,8 +721,6 @@ namespace IPSwitcher
                 if (id == HOTKEY_MODE1_ID) { var t = SwitchModeAsync(0, true); }
                 else if (id == HOTKEY_MODE2_ID) { var t = SwitchModeAsync(1, true); }
                 else if (id == HOTKEY_MODE3_ID) { var t = SwitchModeAsync(2, true); }
-                else if (id == HOTKEY_MODE4_ID) { var t = SwitchModeAsync(3, true); }
-                else if (id == HOTKEY_MODE5_ID) { var t = SwitchModeAsync(4, true); }
             }
         }
 
@@ -798,29 +828,21 @@ return adapterNames[cmbAdapters.SelectedIndex];
         {
             modeButtons[0].Text = config.Mode1Name;
             modeButtons[1].Text = config.Mode2Name;
-            modeButtons[2].Text = "DHCP";
-            modeButtons[3].Text = "离线";
-            modeButtons[4].Text = "断网";
+            modeButtons[2].Text = "DHCP 自动";
             UpdateModeButtons();
             trayMode1.Text = "切换到 " + config.Mode1Name + "（Ctrl+Alt+1）";
             trayMode2.Text = "切换到 " + config.Mode2Name + "（Ctrl+Alt+2）";
             trayMode3.Text = "切换到 DHCP 自动获取（Ctrl+Alt+3）";
-            trayMode4.Text = "离线：断外网，保留局域网（Ctrl+Alt+4）";
-            trayMode5.Text = "彻底断网：禁用网卡（Ctrl+Alt+5）";
         }
 
         private void UpdateModeButtons()
         {
-            for (int i = 0; i < 5; i++)
+            for (int i = 0; i < 3; i++)
             {
                 bool sel = i == selectedMode;
-                Color selColor = i == 3 ? Color.FromArgb(227, 116, 0)
-                    : i == 4 ? Color.FromArgb(217, 48, 37) : accentColor;
-                modeButtons[i].FillColor = sel ? selColor : Color.FromArgb(232, 234, 237);
+                modeButtons[i].FillColor = sel ? accentColor : Color.FromArgb(232, 234, 237);
                 modeButtons[i].BorderColor = modeButtons[i].FillColor;
-                modeButtons[i].ForeColor = sel ? Color.White
-                    : i == 3 ? Color.FromArgb(227, 116, 0)
-                    : i == 4 ? Color.FromArgb(217, 48, 37) : subTextColor;
+                modeButtons[i].ForeColor = sel ? Color.White : subTextColor;
                 modeButtons[i].Invalidate();
             }
         }
@@ -847,31 +869,13 @@ return adapterNames[cmbAdapters.SelectedIndex];
                 txtDns.Text = config.Mode2Dns;
                 SetInputsEnabled(true);
             }
-            else if (index == 2)
+            else
             {
                 txtName.Text = "DHCP";
                 txtIP.Text = "Auto (DHCP)";
                 txtMask.Text = "Auto (DHCP)";
                 txtGateway.Text = "Auto (DHCP)";
                 txtDns.Text = "Auto (DHCP)";
-                SetInputsEnabled(false);
-            }
-            else if (index == 3)
-            {
-                txtName.Text = "离线（保留局域网）";
-                txtIP.Text = "保持当前 IP";
-                txtMask.Text = "保持当前掩码";
-                txtGateway.Text = "无（断开外网）";
-                txtDns.Text = "保持当前 DNS";
-                SetInputsEnabled(false);
-            }
-            else
-            {
-                txtName.Text = "彻底断网";
-                txtIP.Text = "禁用网卡";
-                txtMask.Text = "禁用网卡";
-                txtGateway.Text = "禁用网卡";
-                txtDns.Text = "禁用网卡";
                 SetInputsEnabled(false);
             }
         }
@@ -900,9 +904,7 @@ private void SetInputsEnabled(bool enabled)
         {
             if (modeIndex == 0) return config.Mode1Name;
             if (modeIndex == 1) return config.Mode2Name;
-            if (modeIndex == 2) return "DHCP 自动获取";
-            if (modeIndex == 3) return "离线（保留局域网）";
-            return "彻底断网";
+            return "DHCP 自动获取";
         }
 
         private static string GetIPv4(NetworkInterface nic)
@@ -921,8 +923,6 @@ private void SetInputsEnabled(bool enabled)
                 IPInterfaceProperties props = nic.GetIPProperties();
                 NetSnapshot snap = new NetSnapshot();
                 snap.Adapter = adapter;
-                snap.IsEnabled = nic.OperationalStatus != OperationalStatus.Down ||
-                    GetIPv4(nic).Length > 0;
                 snap.IsDynamicDns = props.IsDynamicDnsEnabled;
                 foreach (UnicastIPAddressInformation addr in props.UnicastAddresses)
                 {
@@ -949,9 +949,7 @@ private void SetInputsEnabled(bool enabled)
         private int DetectMode(NetSnapshot snap)
         {
             if (snap == null) return -1;
-            if (!snap.IsEnabled) return 4;
             if (snap.IsDhcp) return 2;
-            if (string.IsNullOrEmpty(snap.Gateway) && !string.IsNullOrEmpty(snap.IP)) return 3;
             if (snap.IP == config.Mode1IP && snap.Gateway == config.Mode1Gateway) return 0;
             if (snap.IP == config.Mode2IP && snap.Gateway == config.Mode2Gateway) return 1;
             return -1;
@@ -968,16 +966,6 @@ private void SetInputsEnabled(bool enabled)
                 return;
             }
             NetSnapshot snap = GetCurrentSnapshot(adapter);
-            if (snap != null && !snap.IsEnabled)
-            {
-                lblCurrent.Text = "当前：彻底断网";
-                lblCurrentSub.Text = adapter + " · 网卡已禁用，Ctrl+Alt+1/2/3 恢复";
-                lblCurrentDot.ForeColor = Color.FromArgb(217, 48, 37);
-                trayMode1.Checked = trayMode2.Checked = trayMode3.Checked = trayMode4.Checked = false;
-                trayMode5.Checked = true;
-                notifyIcon.Text = "网关切换 · 当前 彻底断网（网卡已禁用）";
-                return;
-            }
             if (snap == null || string.IsNullOrEmpty(snap.IP))
             {
                 lblCurrent.Text = adapter + "（无 IPv4 地址）";
@@ -999,11 +987,10 @@ private void SetInputsEnabled(bool enabled)
             trayMode1.Checked = mode == 0;
             trayMode2.Checked = mode == 1;
             trayMode3.Checked = mode == 2;
-            trayMode4.Checked = mode == 3;
-            trayMode5.Checked = mode == 4;
             string tip = "网关切换 · 当前 " + (mode >= 0 ? ModeName(mode) : "自定义") +
                 "（" + (string.IsNullOrEmpty(snap.Gateway) ? "无网关" : snap.Gateway) + "）";
             notifyIcon.Text = tip.Length > 63 ? tip.Substring(0, 63) : tip;
+            RefreshExtraIpStatus();
         }
 
         private static bool TryParseIPv4(string text, out IPAddress ip)
@@ -1096,7 +1083,6 @@ private void SetInputsEnabled(bool enabled)
             }
             config.LastAdapter = SelectedAdapter();
             config.DisableIPv6 = chkDisableIPv6.Checked;
-            config.CloseToTray = chkCloseToTray.Checked;
             SaveConfig();
             RefreshModeItems();
             return true;
@@ -1217,7 +1203,7 @@ private void SetInputsEnabled(bool enabled)
             string targetGW = modeIndex == 0 ? config.Mode1Gateway : config.Mode2Gateway;
             string targetDns = modeIndex == 0 ? config.Mode1Dns : config.Mode2Dns;
 
-            if (modeIndex == 0 || modeIndex == 1)
+            if (modeIndex != 2)
             {
                 string error = ValidateStatic(targetIP, targetMask, targetGW, targetDns);
                 if (error != null)
@@ -1249,48 +1235,7 @@ private void SetInputsEnabled(bool enabled)
                     if (!r.Success) { failStep = "禁用 IPv6"; failDetail = r.Output; }
                 }
 
-                // 从彻底断网恢复：先启用网卡
-                if (failStep == null && modeIndex != 4 && before != null && !before.IsEnabled)
-                {
-                    CmdResult re = await RunCmdAsync(
-                        "netsh interface set interface name=" + Quote(adapter) + " admin=enabled", 20000);
-                    if (!re.Success) { failStep = "启用网卡"; failDetail = re.Output; }
-                    else await Task.Delay(2000);
-                }
-
-                if (failStep == null && modeIndex == 4)
-                {
-                    // 彻底断网：禁用网卡（局域网一并断开）
-                    CmdResult r = await RunCmdAsync(
-                        "netsh interface set interface name=" + Quote(adapter) + " admin=disabled", 20000);
-                    if (!r.Success) { failStep = "禁用网卡"; failDetail = r.Output; }
-                }
-                else if (failStep == null && modeIndex == 3)
-                {
-                    // 离线保留局域网：固定当前 IP/掩码，去掉默认网关
-                    NetSnapshot cur = GetCurrentSnapshot(adapter);
-                    if (cur == null || string.IsNullOrEmpty(cur.IP) || string.IsNullOrEmpty(cur.Mask))
-                    {
-                        failStep = "读取当前 IP";
-                        failDetail = "网卡当前没有 IPv4 地址，无法保留局域网离线；可改用彻底断网。";
-                    }
-                    else
-                    {
-                        CmdResult r = await RunCmdAsync(
-                            "netsh interface ipv4 set address name=" + Quote(adapter) +
-                            " static " + cur.IP + " " + cur.Mask + " none", 20000);
-                        if (!r.Success) { failStep = "去掉网关"; failDetail = r.Output; }
-                        else if (cur.DnsList.Count > 0)
-                        {
-                            await RunCmdAsync("netsh interface ipv4 set dns name=" + Quote(adapter) +
-                                " static " + cur.DnsList[0], 20000);
-                            if (cur.DnsList.Count > 1)
-                                await RunCmdAsync("netsh interface ipv4 add dns name=" + Quote(adapter) +
-                                    " " + cur.DnsList[1] + " index=2", 20000);
-                        }
-                    }
-                }
-                else if (failStep == null && modeIndex == 2)
+                if (failStep == null && modeIndex == 2)
                 {
                     CmdResult r1 = await RunCmdAsync(
                         "netsh interface ipv4 set address name=" + Quote(adapter) + " source=dhcp", 20000);
@@ -1367,10 +1312,6 @@ private void SetInputsEnabled(bool enabled)
                     if (after == null) continue;
                     if (modeIndex == 2)
                         verified = after.IsDhcp && !string.IsNullOrEmpty(after.IP);
-                    else if (modeIndex == 3)
-                        verified = !string.IsNullOrEmpty(after.IP) && string.IsNullOrEmpty(after.Gateway);
-                    else if (modeIndex == 4)
-                        verified = !after.IsEnabled;
                     else
                         verified = after.IP == targetIP && after.Gateway == targetGW;
                 }
@@ -1387,9 +1328,9 @@ private void SetInputsEnabled(bool enabled)
                     return;
                 }
 
-                // 网关连通性（ping 不通只警告，不回滚：有些网关不回 ping；离线/断网不 ping）
+                // 网关连通性（ping 不通只警告，不回滚：有些网关不回 ping）
                 string pingGateway = modeIndex == 2 ? after.Gateway : targetGW;
-                bool pingOk = modeIndex >= 3 || await WaitGatewayReachableAsync(pingGateway, modeName);
+                bool pingOk = await WaitGatewayReachableAsync(pingGateway, modeName);
 
                 lastSnapshot = before;
                 btnUndo.Enabled = before != null;
@@ -1399,17 +1340,7 @@ private void SetInputsEnabled(bool enabled)
                 LoadAdapters();
                 RefreshCurrentStatus();
 
-                if (modeIndex == 3)
-                {
-                    Notify(silent, "已离线", adapter + " 外网已断开，局域网保留。Ctrl+Alt+1/2/3 恢复。", ToolTipIcon.Info);
-                    SetStatus("已离线：外网断开，局域网保留（IP " + after.IP + "）。", Color.FromArgb(24, 128, 56));
-                }
-                else if (modeIndex == 4)
-                {
-                    Notify(silent, "已彻底断网", adapter + " 网卡已禁用。Ctrl+Alt+1/2/3 恢复。", ToolTipIcon.Info);
-                    SetStatus("已彻底断网：网卡已禁用，Ctrl+Alt+1/2/3 恢复。", Color.FromArgb(24, 128, 56));
-                }
-                else if (pingOk)
+                if (pingOk)
                 {
                     Notify(silent, "切换成功", adapter + " 已切换至 " + modeName, ToolTipIcon.Info);
                     SetStatus("切换成功：" + modeName + "（网关 " + pingGateway + " 连通）。", Color.FromArgb(24, 128, 56));
@@ -1421,7 +1352,7 @@ private void SetInputsEnabled(bool enabled)
                         ToolTipIcon.Warning);
                     SetStatus("已切换到 " + modeName + "，等待 20 秒网关仍无 ping 响应（可能禁 ping 或未上线）。", Color.FromArgb(227, 116, 0));
                 }
-                Log("SWITCH OK mode=" + modeName + " gateway=" + (modeIndex >= 3 ? "none" : pingGateway) + " ping=" + pingOk);
+                Log("SWITCH OK mode=" + modeName + " gateway=" + pingGateway + " ping=" + pingOk);
             }
             catch (Exception ex)
             {
@@ -1438,19 +1369,359 @@ private void SetInputsEnabled(bool enabled)
             }
         }
 
+
+        // ---------- 叠加 IP（v2.5.0）----------
+        private List<string> GetAdapterIPv4List(string adapter)
+        {
+            List<string> list = new List<string>();
+            foreach (NetworkInterface nic in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (nic.Name != adapter) continue;
+                foreach (UnicastIPAddressInformation addr in nic.GetIPProperties().UnicastAddresses)
+                    if (addr.Address.AddressFamily == AddressFamily.InterNetwork)
+                        list.Add(addr.Address.ToString());
+                break;
+            }
+            return list;
+        }
+
+        private void RefreshExtraIpStatus()
+        {
+            if (lblExtraStatus == null) return;
+            string adapter = SelectedAdapter();
+            if (string.IsNullOrEmpty(adapter)) { lblExtraStatus.Text = "未检测到可用网卡"; return; }
+            List<string> list = GetAdapterIPv4List(adapter);
+            lblExtraStatus.Text = list.Count == 0
+                ? "当前地址：无"
+                : "当前地址：" + string.Join("、", list.ToArray()) +
+                  (list.Count > 1 ? "（已叠加）" : "");
+        }
+
+        private string ValidateExtraIP(string ipText, string maskText)
+        {
+            IPAddress ip, mask;
+            if (!TryParseIPv4(ipText, out ip)) return "副 IP 格式不正确。";
+            if (!TryParseIPv4(maskText, out mask)) return "副 IP 掩码格式不正确。";
+            uint m = ToUInt(mask);
+            uint inv = ~m;
+            if (m == 0 || (inv & (inv + 1)) != 0) return "副 IP 掩码不连续（如 255.255.255.0 才合法）。";
+            uint ipU = ToUInt(ip);
+            if (ipU == (ipU & m)) return "副 IP 不能是网络地址。";
+            if (ipU == ((ipU & m) | inv)) return "副 IP 不能是广播地址。";
+            return null;
+        }
+
+        private async void BtnAddExtraIP_Click(object sender, EventArgs e)
+        {
+            if (extraBusy) return;
+            string adapter = SelectedAdapter();
+            string ip = txtExtraIP.Text.Trim();
+            string mask = txtExtraMask.Text.Trim();
+            if (string.IsNullOrEmpty(adapter)) { SetStatus("添加副 IP 失败：未找到有效网卡。", Color.FromArgb(217, 48, 37)); return; }
+            string error = ValidateExtraIP(ip, mask);
+            if (error != null) { SetStatus("添加副 IP 失败：" + error, Color.FromArgb(217, 48, 37)); return; }
+            if (GetAdapterIPv4List(adapter).Contains(ip))
+            {
+                RefreshExtraIpStatus();
+                SetStatus("副 IP " + ip + " 已在网卡上，不用重复添加。", accentColor);
+                return;
+            }
+            extraBusy = true;
+            btnAddExtraIP.Enabled = false; btnDelExtraIP.Enabled = false;
+            SetStatus("正在添加副 IP " + ip + "（主 IP 不动）…", Color.FromArgb(227, 116, 0));
+            try
+            {
+                CmdResult r = await RunCmdAsync(
+                    "netsh interface ipv4 add address name=" + Quote(adapter) +
+                    " address=" + ip + " mask=" + mask, 20000);
+                // 回读验证：地址列表里真有副 IP 才算成功
+                bool verified = false;
+                for (int i = 0; i < 4 && !verified; i++)
+                {
+                    await Task.Delay(700);
+                    verified = GetAdapterIPv4List(adapter).Contains(ip);
+                }
+                RefreshExtraIpStatus();
+                string ip2 = txtExtraIP2.Text.Trim();
+                if (!string.IsNullOrEmpty(ip2) && ValidateExtraIP(ip2, mask) == null &&
+                    !GetAdapterIPv4List(adapter).Contains(ip2))
+                    await RunCmdAsync("netsh interface ipv4 add address name=" + Quote(adapter) +
+                        " address=" + ip2 + " mask=" + mask, 20000);
+                if (verified)
+                {
+                    config.ExtraIP = ip; config.ExtraMask = mask; SaveConfig();
+                    SetStatus("副 IP " + ip + " 添加成功，主 IP 保留，两个网段同时通。", Color.FromArgb(24, 128, 56));
+                    Log("EXTRA-IP ADD OK adapter=" + adapter + " ip=" + ip);
+                }
+                else
+                {
+                    SetStatus("添加副 IP 未生效" + (string.IsNullOrEmpty(r.Output) ? "" : "：" + FirstLine(r.Output)),
+                        Color.FromArgb(217, 48, 37));
+                    Log("EXTRA-IP ADD FAIL adapter=" + adapter + " ip=" + ip + " detail=" + r.Output);
+                }
+            }
+            finally { extraBusy = false; btnAddExtraIP.Enabled = true; btnDelExtraIP.Enabled = true; }
+        }
+
+        private async void BtnDelExtraIP_Click(object sender, EventArgs e)
+        {
+            if (extraBusy) return;
+            string adapter = SelectedAdapter();
+            string ip = txtExtraIP.Text.Trim();
+            if (string.IsNullOrEmpty(adapter)) { SetStatus("删除副 IP 失败：未找到有效网卡。", Color.FromArgb(217, 48, 37)); return; }
+            IPAddress parsed;
+            if (!TryParseIPv4(ip, out parsed)) { SetStatus("删除副 IP 失败：副 IP 格式不正确。", Color.FromArgb(217, 48, 37)); return; }
+            List<string> list = GetAdapterIPv4List(adapter);
+            if (!list.Contains(ip))
+            {
+                RefreshExtraIpStatus();
+                SetStatus("网卡上没有 " + ip + "，不用删。", accentColor);
+                return;
+            }
+            NetSnapshot snap = GetCurrentSnapshot(adapter);
+            if (list.Count <= 1 || (snap != null && snap.IP == ip))
+            {
+                SetStatus("不能删 " + ip + "：这是主 IP。副 IP 输入框请填要删的那个副地址。", Color.FromArgb(217, 48, 37));
+                return;
+            }
+            extraBusy = true;
+            btnAddExtraIP.Enabled = false; btnDelExtraIP.Enabled = false;
+            SetStatus("正在删除副 IP " + ip + "…", Color.FromArgb(227, 116, 0));
+            try
+            {
+                CmdResult r = await RunCmdAsync(
+                    "netsh interface ipv4 delete address name=" + Quote(adapter) +
+                    " address=" + ip, 20000);
+                bool verified = false;
+                for (int i = 0; i < 4 && !verified; i++)
+                {
+                    await Task.Delay(700);
+                    verified = !GetAdapterIPv4List(adapter).Contains(ip);
+                }
+                RefreshExtraIpStatus();
+                if (verified)
+                {
+                    SetStatus("副 IP " + ip + " 已删除。", Color.FromArgb(24, 128, 56));
+                    Log("EXTRA-IP DEL OK adapter=" + adapter + " ip=" + ip);
+                }
+                else
+                {
+                    SetStatus("删除副 IP 未生效" + (string.IsNullOrEmpty(r.Output) ? "" : "：" + FirstLine(r.Output)),
+                        Color.FromArgb(217, 48, 37));
+                    Log("EXTRA-IP DEL FAIL adapter=" + adapter + " ip=" + ip + " detail=" + r.Output);
+                }
+            }
+            finally { extraBusy = false; btnAddExtraIP.Enabled = true; btnDelExtraIP.Enabled = true; }
+        }
+
+        // ---------- 旁路网关（v2.5.0，自研实现：注册表 IPEnableRouter + 接口转发 + 防火墙放行）----------
+        private const string GatewayFwRuleIn = "IPSwitcher-Gateway-Forward-In";
+        private const string GatewayFwRuleOut = "IPSwitcher-Gateway-Forward-Out";
+        private const string TcpipParamsKey = @"SYSTEM\CurrentControlSet\Services\Tcpip\Parameters";
+
+        private static int? ReadIpEnableRouter()
+        {
+            try
+            {
+                using (RegistryKey key = Registry.LocalMachine.OpenSubKey(TcpipParamsKey, false))
+                {
+                    if (key == null) return null;
+                    object v = key.GetValue("IPEnableRouter");
+                    if (v == null) return null;
+                    return Convert.ToInt32(v);
+                }
+            }
+            catch { return null; }
+        }
+
+        private static bool WriteIpEnableRouter(int? value)
+        {
+            try
+            {
+                using (RegistryKey key = Registry.LocalMachine.OpenSubKey(TcpipParamsKey, true))
+                {
+                    if (key == null) return false;
+                    if (value.HasValue) key.SetValue("IPEnableRouter", value.Value, RegistryValueKind.DWord);
+                    else key.DeleteValue("IPEnableRouter", false);
+                    return true;
+                }
+            }
+            catch { return false; }
+        }
+
+        private async Task<string> ReadForwardingAsync(string adapter)
+        {
+            // PowerShell 读回不受系统语言影响（netsh show 输出是本地化的）
+            string safe = adapter.Replace("'", "''");
+            CmdResult r = await RunCmdAsync(
+                "powershell -NoProfile -Command \"(Get-NetIPInterface -InterfaceAlias '" + safe +
+                "' -AddressFamily IPv4).Forwarding\"", 20000);
+            string outText = (r.Output ?? "").Trim();
+            if (outText.IndexOf("Enabled", StringComparison.OrdinalIgnoreCase) >= 0) return "enabled";
+            if (outText.IndexOf("Disabled", StringComparison.OrdinalIgnoreCase) >= 0) return "disabled";
+            return "";
+        }
+
+        private async void RefreshGatewayStatusAsync()
+        {
+            if (lblGatewayStatus == null) return;
+            string adapter = SelectedAdapter();
+            int? router = ReadIpEnableRouter();
+            string forwarding = string.IsNullOrEmpty(adapter) ? "" : await ReadForwardingAsync(adapter);
+            gatewayOn = router.HasValue && router.Value == 1 && forwarding == "enabled";
+            UpdateGatewayUI(adapter);
+        }
+
+        private void UpdateGatewayUI(string adapter)
+        {
+            btnGatewayToggle.Text = gatewayOn ? "关闭旁路网关" : "开启旁路网关";
+            ((MaterialButton)btnGatewayToggle).FillColor = gatewayOn ? accentColor : cardColor;
+            ((MaterialButton)btnGatewayToggle).BorderColor = gatewayOn ? accentColor : borderColor;
+            btnGatewayToggle.ForeColor = gatewayOn ? Color.White : accentColor;
+            btnGatewayToggle.Invalidate();
+            NetSnapshot snap = string.IsNullOrEmpty(adapter) ? null : GetCurrentSnapshot(adapter);
+            string localIp = snap != null && !string.IsNullOrEmpty(snap.IP) ? snap.IP : "本机 IP";
+            lblGatewayStatus.Text = gatewayOn
+                ? "已开启：别的设备网关填 " + localIp + "，DNS 填 " + localIp +
+                  "（需 Clash TUN 接管 DNS，否则 DNS 填路由器/公共 DNS）"
+                : "已关闭。开启后别的设备网关填 " + localIp + "，代理由 Clash TUN 接管";
+        }
+
+        // RouteForwarder 原理：节点/DNS 地址加直连路由走物理网关，防止 TUN 把节点连接也卷进去形成环路
+        private async Task ApplyNodeRoutesAsync(string adapter, bool add)
+        {
+            NetSnapshot snap = GetCurrentSnapshot(adapter);
+            string gw = snap != null && !string.IsNullOrEmpty(snap.Gateway) ? snap.Gateway : txtGateway.Text.Trim();
+            if (string.IsNullOrEmpty(gw)) return;
+            string[] hosts = (txtNodeRoute.Text ?? "").Split(new char[]{',',';',' '}, StringSplitOptions.RemoveEmptyEntries);
+            foreach (string h in hosts)
+            {
+                try
+                {
+                    IPAddress[] addrs = await Dns.GetHostAddressesAsync(h.Trim());
+                    foreach (IPAddress a in addrs)
+                    {
+                        if (a.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork) continue;
+                        // 必须指定物理网卡接口号，否则路由会绑到 TUN 接口上形成环路（RouteForwarder 源码做法）
+                        string ifPart = "";
+                        CmdResult ifRes = await RunCmdAsync(
+                            "powershell -NoProfile -Command \"(Get-NetAdapter -Name '" + adapter + "').ifIndex\"", 15000);
+                        string ifIdx = (ifRes.Output ?? "").Trim();
+                        if (ifIdx.Length > 0) ifPart = " IF " + ifIdx;
+                        string cmd = add
+                            ? "route add " + a + " mask 255.255.255.255 " + gw + ifPart
+                            : "route delete " + a + " mask 255.255.255.255 " + gw;
+                        await RunCmdAsync(cmd, 15000);
+                    }
+                } catch { }
+            }
+        }
+
+        private async void BtnGatewayToggle_Click(object sender, EventArgs e)
+        {
+            if (gatewayBusy) return;
+            string adapter = SelectedAdapter();
+            if (string.IsNullOrEmpty(adapter)) { SetStatus("旁路网关操作失败：未找到有效网卡。", Color.FromArgb(217, 48, 37)); return; }
+            gatewayBusy = true;
+            btnGatewayToggle.Enabled = false;
+            try
+            {
+                if (!gatewayOn)
+                {
+                    SetStatus("正在开启旁路网关（IP 转发 + 防火墙放行）…", Color.FromArgb(227, 116, 0));
+                    // 先记原值，关闭时原样恢复（只记第一次，避免覆盖）
+                    int? origRouter = ReadIpEnableRouter();
+                    string origForwarding = await ReadForwardingAsync(adapter);
+                    if (string.IsNullOrEmpty(config.GatewayOrigRouter) &&
+                        string.IsNullOrEmpty(config.GatewayOrigForwarding))
+                    {
+                        config.GatewayOrigRouter = origRouter.HasValue ? origRouter.Value.ToString() : "none";
+                        config.GatewayOrigForwarding = origForwarding.Length > 0 ? origForwarding : "disabled";
+                        SaveConfig();
+                    }
+                    config.NodeRoute = txtNodeRoute.Text.Trim(); SaveConfig();
+                    await ApplyNodeRoutesAsync(adapter, true);
+                    bool regOk = WriteIpEnableRouter(1);
+                    // RouteForwarder 源码：只开物理网卡转发（netsh set interface <ifindex>），TUN 不开
+                    CmdResult rf = await RunCmdAsync(
+                        "netsh interface ipv4 set interface " + Quote(adapter) + " forwarding=enabled", 20000);
+                    await RunCmdAsync("netsh advfirewall firewall delete rule name=" + Quote(GatewayFwRuleIn), 15000);
+                    await RunCmdAsync("netsh advfirewall firewall delete rule name=" + Quote(GatewayFwRuleOut), 15000);
+                    CmdResult fwIn = await RunCmdAsync(
+                        "netsh advfirewall firewall add rule name=" + Quote(GatewayFwRuleIn) +
+                        " dir=in action=allow protocol=any profile=any enable=yes", 15000);
+                    CmdResult fwOut = await RunCmdAsync(
+                        "netsh advfirewall firewall add rule name=" + Quote(GatewayFwRuleOut) +
+                        " dir=out action=allow protocol=any profile=any enable=yes", 15000);
+                    // 回读验证
+                    int? afterRouter = ReadIpEnableRouter();
+                    string afterForwarding = await ReadForwardingAsync(adapter);
+                    gatewayOn = afterRouter.HasValue && afterRouter.Value == 1 && afterForwarding == "enabled";
+                    UpdateGatewayUI(adapter);
+                    if (gatewayOn && regOk && rf.Success && fwIn.Success && fwOut.Success)
+                    {
+                        SetStatus("旁路网关已开启。别的设备网关填本机 IP；代理请另开 Clash TUN。若不生效，重启电脑一次。",
+                            Color.FromArgb(24, 128, 56));
+                        Log("GATEWAY ON OK adapter=" + adapter);
+                    }
+                    else
+                    {
+                        SetStatus("旁路网关开启未完全生效（转发=" + afterForwarding +
+                            "，防火墙入=" + fwIn.Success + " 出=" + fwOut.Success + "），请检查后重试。",
+                            Color.FromArgb(217, 48, 37));
+                        Log("GATEWAY ON FAIL adapter=" + adapter + " forwarding=" + afterForwarding);
+                    }
+                }
+                else
+                {
+                    SetStatus("正在关闭旁路网关，恢复开启前原值…", Color.FromArgb(227, 116, 0));
+                    int? restoreRouter = null;
+                    int parsedRouter;
+                    if (config.GatewayOrigRouter != "none" &&
+                        int.TryParse(config.GatewayOrigRouter, out parsedRouter))
+                        restoreRouter = parsedRouter;
+                    await ApplyNodeRoutesAsync(adapter, false);
+                    bool regOk = WriteIpEnableRouter(restoreRouter);
+                    string restoreForwarding = config.GatewayOrigForwarding == "enabled" ? "enabled" : "disabled";
+                    CmdResult rf = await RunCmdAsync(
+                        "netsh interface ipv4 set interface " + Quote(adapter) +
+                        " forwarding=" + restoreForwarding, 20000);
+                    await RunCmdAsync("netsh advfirewall firewall delete rule name=" + Quote(GatewayFwRuleIn), 15000);
+                    await RunCmdAsync("netsh advfirewall firewall delete rule name=" + Quote(GatewayFwRuleOut), 15000);
+                    int? afterRouter = ReadIpEnableRouter();
+                    string afterForwarding = await ReadForwardingAsync(adapter);
+                    bool restored = regOk && rf.Success &&
+                        ((restoreRouter.HasValue && afterRouter.HasValue && afterRouter.Value == restoreRouter.Value) ||
+                         (!restoreRouter.HasValue && !afterRouter.HasValue)) &&
+                        afterForwarding == restoreForwarding;
+                    gatewayOn = afterRouter.HasValue && afterRouter.Value == 1 && afterForwarding == "enabled";
+                    if (restored)
+                    {
+                        config.GatewayOrigRouter = "";
+                        config.GatewayOrigForwarding = "";
+                        SaveConfig();
+                    }
+                    UpdateGatewayUI(adapter);
+                    if (restored)
+                    {
+                        SetStatus("旁路网关已关闭，已恢复开启前原值，防火墙放行规则已删除。", Color.FromArgb(24, 128, 56));
+                        Log("GATEWAY OFF OK adapter=" + adapter);
+                    }
+                    else
+                    {
+                        SetStatus("旁路网关关闭未完全恢复（转发=" + afterForwarding + "），请手动检查。", Color.FromArgb(217, 48, 37));
+                        Log("GATEWAY OFF FAIL adapter=" + adapter + " forwarding=" + afterForwarding);
+                    }
+                }
+            }
+            finally { gatewayBusy = false; btnGatewayToggle.Enabled = true; }
+        }
+
         private async Task<bool> RestoreSnapshotAsync(NetSnapshot snap)
         {
             if (snap == null) return false;
             try
             {
-                if (!snap.IsEnabled)
-                {
-                    CmdResult rd = await RunCmdAsync(
-                        "netsh interface set interface name=" + Quote(snap.Adapter) + " admin=disabled", 20000);
-                    return rd.Success;
-                }
-                await RunCmdAsync(
-                    "netsh interface set interface name=" + Quote(snap.Adapter) + " admin=enabled", 20000);
                 if (snap.IsDhcp)
                 {
                     CmdResult r1 = await RunCmdAsync(
@@ -1576,7 +1847,10 @@ private void SetInputsEnabled(bool enabled)
                 config.Mode2Dns = GetJsonValue(json, "Mode2Dns", config.Mode2Gateway);
                 config.LastAdapter = GetJsonValue(json, "LastAdapter", config.LastAdapter);
                 config.DisableIPv6 = GetJsonValue(json, "DisableIPv6", "false") == "true";
-                config.CloseToTray = GetJsonValue(json, "CloseToTray", "true") == "true";
+                config.ExtraIP = GetJsonValue(json, "ExtraIP", config.ExtraIP);
+                config.ExtraMask = GetJsonValue(json, "ExtraMask", config.ExtraMask);
+                config.GatewayOrigRouter = GetJsonValue(json, "GatewayOrigRouter", "");
+                config.GatewayOrigForwarding = GetJsonValue(json, "GatewayOrigForwarding", "");
                 if (config.Mode1Name == "网关 .2") config.Mode1Name = "主线路";
                 if (config.Mode2Name == "网关 .7") config.Mode2Name = "副线路";
                 if (!config.Mode1Dns.Contains(",")) config.Mode1Dns += ",223.5.5.5";
@@ -1605,7 +1879,10 @@ private void SetInputsEnabled(bool enabled)
                 AppendJson(sb, "Mode2Dns", config.Mode2Dns, true);
                 AppendJson(sb, "LastAdapter", config.LastAdapter, true);
                 AppendJson(sb, "DisableIPv6", config.DisableIPv6 ? "true" : "false", true);
-                AppendJson(sb, "CloseToTray", config.CloseToTray ? "true" : "false", false);
+                AppendJson(sb, "ExtraIP", config.ExtraIP, true);
+                AppendJson(sb, "ExtraMask", config.ExtraMask, true);
+                AppendJson(sb, "GatewayOrigRouter", config.GatewayOrigRouter, true);
+                AppendJson(sb, "GatewayOrigForwarding", config.GatewayOrigForwarding, false);
                 sb.AppendLine("}");
                 // 先写临时文件再替换，避免写一半损坏
                 string tmp = configPath + ".tmp";
@@ -1686,7 +1963,6 @@ private void SetInputsEnabled(bool enabled)
     /// <summary>Material 风格圆角按钮</summary>
     public class MaterialButton : Button
     {
-        public int IconKind = -1; // 0主线路 1副线路 2DHCP 3离线 4断网
         public Color FillColor = Color.White;
         public Color BorderColor = Color.FromArgb(218, 220, 224);
         public int Radius = 10;
@@ -1723,67 +1999,8 @@ private void SetInputsEnabled(bool enabled)
                     e.Graphics.DrawPath(pen, path);
             }
             Color text = this.Enabled ? this.ForeColor : Color.FromArgb(154, 160, 166);
-            if (IconKind >= 0)
-            {
-                SizeF ts = e.Graphics.MeasureString(this.Text, this.Font);
-                int cx = (int)((this.Width - ts.Width - 24) / 2) + 8;
-                int cy = this.Height / 2;
-                DrawModeIcon(e.Graphics, IconKind, cx, cy, text);
-                Rectangle tr = new Rectangle(r.X + 22, r.Y, r.Width - 22, r.Height);
-                TextRenderer.DrawText(e.Graphics, this.Text, this.Font, tr, text,
-                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-            }
-            else
-            {
-                TextRenderer.DrawText(e.Graphics, this.Text, this.Font, r, text,
-                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-            }
-        }
-
-        /// <summary>Material 风格线条图标（矢量绘制，任意缩放清晰）</summary>
-        private static void DrawModeIcon(Graphics g, int kind, int cx, int cy, Color c)
-        {
-            using (Pen pen = new Pen(c, 1.8f))
-            using (SolidBrush brush = new SolidBrush(c))
-            {
-                pen.StartCap = LineCap.Round;
-                pen.EndCap = LineCap.Round;
-                if (kind == 0) // 主线路：房子
-                {
-                    g.DrawLines(pen, new Point[] {
-                        new Point(cx - 7, cy + 1), new Point(cx, cy - 7), new Point(cx + 7, cy + 1) });
-                    g.DrawLines(pen, new Point[] {
-                        new Point(cx - 5, cy - 1), new Point(cx - 5, cy + 7),
-                        new Point(cx + 5, cy + 7), new Point(cx + 5, cy - 1) });
-                }
-                else if (kind == 1) // 副线路：双向箭头
-                {
-                    g.DrawLine(pen, cx - 7, cy - 3, cx + 5, cy - 3);
-                    g.DrawLines(pen, new Point[] {
-                        new Point(cx + 2, cy - 6), new Point(cx + 6, cy - 3), new Point(cx + 2, cy) });
-                    g.DrawLine(pen, cx + 7, cy + 4, cx - 5, cy + 4);
-                    g.DrawLines(pen, new Point[] {
-                        new Point(cx - 2, cy + 1), new Point(cx - 6, cy + 4), new Point(cx - 2, cy + 7) });
-                }
-                else if (kind == 2) // DHCP：循环箭头
-                {
-                    g.DrawArc(pen, cx - 7, cy - 7, 14, 14, -60, 300);
-                    g.FillPolygon(brush, new Point[] {
-                        new Point(cx + 8, cy - 8), new Point(cx + 3, cy - 7), new Point(cx + 7, cy - 3) });
-                }
-                else if (kind == 3) // 离线：Wi-Fi 关闭
-                {
-                    g.DrawArc(pen, cx - 8, cy - 8, 16, 16, 200, 140);
-                    g.DrawArc(pen, cx - 5, cy - 5, 10, 10, 200, 140);
-                    g.FillEllipse(brush, cx - 1.5f, cy + 3.5f, 3, 3);
-                    g.DrawLine(pen, cx - 8, cy + 8, cx + 8, cy - 8);
-                }
-                else // 断网：禁止符号
-                {
-                    g.DrawEllipse(pen, cx - 7, cy - 7, 14, 14);
-                    g.DrawLine(pen, cx - 5, cy + 5, cx + 5, cy - 5);
-                }
-            }
+            TextRenderer.DrawText(e.Graphics, this.Text, this.Font, r, text,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         }
     }
 }
