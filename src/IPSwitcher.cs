@@ -30,6 +30,7 @@ using System.Runtime.InteropServices;
 using System.Security.Principal;
 using Microsoft.Win32;
 using System.Text;
+using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
@@ -1615,6 +1616,40 @@ private void SetInputsEnabled(bool enabled)
                     }
                 } catch { }
             }
+            await ApplyChinaRoutesAsync(adapter, gw, add);
+        }
+
+        // 国内 IP 段直连路由（RouteForwarder china_ip_list），批量 route 命令
+        private async Task ApplyChinaRoutesAsync(string adapter, string gw, bool add)
+        {
+            try
+            {
+                string cache = Path.Combine(configDir, "china_ip_list.txt");
+                if (!File.Exists(cache))
+                {
+                    using (WebClient wc = new WebClient())
+                        await wc.DownloadFileTaskAsync(
+                            "https://raw.githubusercontent.com/bulianglin/demo/main/RouteForwarder/list/china_ip_list.txt", cache);
+                }
+                CmdResult ifRes = await RunCmdAsync(
+                    "powershell -NoProfile -Command \"(Get-NetAdapter -Name '" + adapter + "').ifIndex\"", 15000);
+                string ifIdx = (ifRes.Output ?? "").Trim();
+                StringBuilder sb = new StringBuilder();
+                foreach (string line in File.ReadAllLines(cache))
+                {
+                    string[] p = line.Trim().Split('/');
+                    if (p.Length != 2) continue;
+                    int prefix; if (!int.TryParse(p[1], out prefix)) continue;
+                    uint maskU = prefix == 0 ? 0 : uint.MaxValue << (32 - prefix);
+                    string mask = new IPAddress(BitConverter.GetBytes(maskU).Reverse().ToArray()).ToString();
+                    sb.AppendLine(add
+                        ? "route add " + p[0] + " mask " + mask + " " + gw + (ifIdx.Length > 0 ? " IF " + ifIdx : "")
+                        : "route delete " + p[0] + " mask " + mask + " " + gw);
+                }
+                string bat = Path.Combine(Path.GetTempPath(), "ipswitcher-china-routes.bat");
+                File.WriteAllText(bat, sb.ToString());
+                await RunCmdAsync("cmd /c \"" + bat + "\"", 180000);
+            } catch { }
         }
 
         private async void BtnGatewayToggle_Click(object sender, EventArgs e)
@@ -1628,6 +1663,12 @@ private void SetInputsEnabled(bool enabled)
             {
                 if (!gatewayOn)
                 {
+                    if (string.IsNullOrEmpty(txtNodeRoute.Text.Trim()))
+                    { SetStatus("旁路网关未开启：先填节点域名/IP，否则 TUN 环路会断网。", Color.FromArgb(217, 48, 37)); return; }
+                    NetSnapshot curSnap = GetCurrentSnapshot(adapter);
+                    if (curSnap != null && !string.IsNullOrEmpty(curSnap.Gateway) &&
+                        curSnap.Gateway != txtGateway.Text.Trim())
+                    { SetStatus("旁路网关未开启：电脑当前网关是 " + curSnap.Gateway + "，与填写的 " + txtGateway.Text.Trim() + " 不一致，先连对网络。", Color.FromArgb(217, 48, 37)); return; }
                     SetStatus("正在开启旁路网关（IP 转发 + 防火墙放行）…", Color.FromArgb(227, 116, 0));
                     // 先记原值，关闭时原样恢复（只记第一次，避免覆盖）
                     int? origRouter = ReadIpEnableRouter();
