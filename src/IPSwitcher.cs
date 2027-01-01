@@ -506,7 +506,7 @@ namespace IPSwitcher
 
             // ---- 旁路网关（v2.5.0：只做转发层，代理靠 Clash TUN）----
             y = 664;
-            AddLabel("旁路网关：下方填节点域名/IP（逗号分隔），开启时自动加直连路由防环路", pad, y, labelFont);
+            AddLabel("旁路网关：填节点域名/IP；建议有线网卡+Clash TUN，无线可能断网", pad, y, labelFont);
             btnGatewayToggle = new MaterialButton();
             btnGatewayToggle.Text = "开启旁路网关";
             btnGatewayToggle.Size = new Size(150, 40);
@@ -1701,7 +1701,7 @@ private void SetInputsEnabled(bool enabled)
                     UpdateGatewayUI(adapter);
                     if (gatewayOn && regOk && rf.Success && fwIn.Success && fwOut.Success)
                     {
-                        SetStatus("旁路网关已开启。别的设备网关填本机 IP；代理请另开 Clash TUN。若不生效，重启电脑一次。",
+                        SetStatus("旁路网关已开启。别的设备网关填本机 IP，DNS 填 1.1.1.1；代理另开 Clash TUN。首次开启后重启电脑一次再开 TUN。无线网卡若断网，关旁路网关恢复。",
                             Color.FromArgb(24, 128, 56));
                         Log("GATEWAY ON OK adapter=" + adapter);
                     }
