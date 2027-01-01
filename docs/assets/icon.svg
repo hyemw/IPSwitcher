@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="IPSwitcher 图标">
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="#ffffff" stroke="#e6e8eb" stroke-width="4"/>
+  <!-- switch between two gateways -->
+  <path d="M128 196 H340" fill="none" stroke="#5e6ad2" stroke-width="40" stroke-linecap="round"/>
+  <path d="M300 140 L368 196 L300 252" fill="none" stroke="#5e6ad2" stroke-width="40" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M384 332 H172" fill="none" stroke="#111318" stroke-width="40" stroke-linecap="round"/>
+  <path d="M212 276 L144 332 L212 388" fill="none" stroke="#111318" stroke-width="40" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

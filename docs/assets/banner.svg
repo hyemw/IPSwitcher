@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="360" viewBox="0 0 1280 360" role="img" aria-label="IPSwitcher — Windows 网关一键切换">
+  <rect width="1280" height="360" fill="#ffffff"/>
+  <rect x="0.5" y="0.5" width="1279" height="359" fill="none" stroke="#e6e8eb"/>
+  <g transform="translate(72,84) scale(0.375)">
+    <rect x="16" y="16" width="480" height="480" rx="112" fill="#ffffff" stroke="#e6e8eb" stroke-width="8"/>
+    <path d="M128 196 H340" fill="none" stroke="#5e6ad2" stroke-width="48" stroke-linecap="round"/>
+    <path d="M300 140 L368 196 L300 252" fill="none" stroke="#5e6ad2" stroke-width="48" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M384 332 H172" fill="none" stroke="#111318" stroke-width="48" stroke-linecap="round"/>
+    <path d="M212 276 L144 332 L212 388" fill="none" stroke="#111318" stroke-width="48" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <text x="292" y="104" font-family="-apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="15" font-weight="600" letter-spacing="3" fill="#62666d">WINDOWS · GATEWAY SWITCHER</text>
+  <text x="288" y="180" font-family="-apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="72" font-weight="700" letter-spacing="-2" fill="#111318">IPSwitcher</text>
+  <text x="292" y="230" font-family="-apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="25" fill="#3c4048">一个热键，切换 Windows 网关</text>
+  <text x="292" y="270" font-family="-apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="17" fill="#62666d">主 / 副线路 · DHCP · 离线模式 · YAML 节点工具</text>
+
+  <g font-family="ui-monospace, 'SF Mono', Consolas, monospace">
+    <rect x="820" y="56" width="388" height="248" rx="12" fill="#f6f7f7" stroke="#e6e8eb"/>
+    <text x="852" y="104" font-size="16" fill="#111318"><tspan fill="#5e6ad2">Ctrl+Alt+1</tspan>  主线路</text>
+    <text x="852" y="142" font-size="16" fill="#3c4048"><tspan fill="#5e6ad2">Ctrl+Alt+2</tspan>  副线路</text>
+    <text x="852" y="180" font-size="16" fill="#3c4048"><tspan fill="#5e6ad2">Ctrl+Alt+3</tspan>  DHCP</text>
+    <text x="852" y="218" font-size="16" fill="#3c4048"><tspan fill="#5e6ad2">Ctrl+Alt+4</tspan>  离线（留局域网）</text>
+    <text x="852" y="256" font-size="16" fill="#3c4048"><tspan fill="#5e6ad2">Ctrl+Alt+5</tspan>  彻底断网</text>
+  </g>
+</svg>

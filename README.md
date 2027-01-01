@@ -1,28 +1,51 @@
-![IPSwitcher](docs/banner.png)
+<p align="center">
+  <img src="docs/assets/banner.svg" alt="IPSwitcher — Windows 网关一键切换" width="880">
+</p>
 
-# IPSwitcher 网关切换 + 离线模式 + YAML 节点工具
+<p align="center">
+  <strong>一键切换 Windows 网关的小工具。手动改网关要翻四五层菜单，IPSwitcher 把它变成一个热键。</strong>
+</p>
 
-[![Build](https://github.com/hyemw/IPSwitcher/actions/workflows/build.yml/badge.svg)](https://github.com/hyemw/IPSwitcher/actions/workflows/build.yml)
-[![Release](https://img.shields.io/github/v/release/hyemw/IPSwitcher)](https://github.com/hyemw/IPSwitcher/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/hyemw/IPSwitcher/total)](https://github.com/hyemw/IPSwitcher/releases)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+<p align="center">
+  <a href="https://github.com/hyemw/IPSwitcher/actions/workflows/build.yml"><img src="https://github.com/hyemw/IPSwitcher/actions/workflows/build.yml/badge.svg" alt="Build"></a>
+  <a href="https://github.com/hyemw/IPSwitcher/releases/latest"><img src="https://img.shields.io/github/v/release/hyemw/IPSwitcher" alt="Release"></a>
+  <a href="https://github.com/hyemw/IPSwitcher/releases"><img src="https://img.shields.io/github/downloads/hyemw/IPSwitcher/total" alt="Downloads"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
+</p>
 
-一键切换 Windows 网关的小工具。适合家里/办公室有两条出口线路（例如主路由 + 旁路由、双宽带、双出口），需要经常来回切网关的人。另外内置离线的「YAML 节点添加与检查」工具，给手机 Surfing / 软路由 OpenClash 两份 Clash/Mihomo 配置添加节点、按地区归类并做语法与逻辑检查，订阅链接不上传、不保存。
+适合家里/办公室有两条出口线路（主路由 + 旁路由、双宽带、双出口），需要经常来回切网关的人。另内置离线的「YAML 节点添加与检查」工具，给手机 Surfing / 软路由 OpenClash 配置添加节点并做检查，订阅链接不上传、不保存。
 
-手动改网关要打开设置、点四五层菜单、改完还不确定生效没有。IPSwitcher 把它变成一个热键：**Ctrl+Alt+1 主线路，Ctrl+Alt+2 副线路，Ctrl+Alt+3 DHCP，Ctrl+Alt+4 离线（断外网保留局域网），Ctrl+Alt+5 彻底断网（禁用网卡）**，托盘右键也能切。
+## 热键一览
+
+| 热键 | 模式 | 说明 |
+|---|---|---|
+| `Ctrl+Alt+1` | 主线路 | 切到主网关 |
+| `Ctrl+Alt+2` | 副线路 | 切到副网关 |
+| `Ctrl+Alt+3` | DHCP | 自动获取 |
+| `Ctrl+Alt+4` | 离线 | 去掉默认网关断外网，保留局域网（NAS、打印机照常） |
+| `Ctrl+Alt+5` | 彻底断网 | 直接禁用网卡 |
+
+托盘右键也能切，当前状态一眼可见。两种离线模式都能用 `Ctrl+Alt+1/2/3` 或「撤销上次」一键恢复。
 
 ## 功能
 
-- 两条可命名线路（默认「主线路 / 副线路」，名字随便改）+ DHCP 自动获取，一键切换
-- 全局热键 Ctrl+Alt+1 / 2 / 3 / 4 / 5，托盘右键一键切换，当前状态一眼可见
-- 两种离线模式：**离线（Ctrl+Alt+4）**去掉默认网关断开外网，保留局域网（NAS、打印机照常）；**彻底断网（Ctrl+Alt+5）**直接禁用网卡。两种都能用 Ctrl+Alt+1/2/3 或「撤销上次」一键恢复
-- 切换后回读配置并等待网关连通验证（断线重连有延迟，会耐心重试），失败自动回滚，可撤销上次切换
-- DNS 主备分离：主 DNS 跟随网关，备 DNS 默认阿里云 223.5.5.5
-- IP 不变时只换默认路由，断网窗口更短
-- Google Material 风格界面，免安装，单文件 exe
-- 可选开机自启（进托盘）、可选切换时禁用 IPv6
-- 配置保存在 `%AppData%\IPSwitcher\config.json`，切换日志同目录
-- 内置「YAML 节点添加与检查」离线工具（主界面按钮或托盘菜单打开）：给手机 Surfing / 软路由 OpenClash 两份 Clash/Mihomo 配置添加订阅、单个节点链接与内网节点，支持地区归类、删除/屏蔽过期节点、内网与群晖直连规则，生成后做 YAML 语法与逻辑检查；纯本地运行，订阅链接不上传、不保存；v2.3.1 起界面简化为手机/软路由双菜单（两边独立），修复导出未应用提醒与下载丢失，其它地区组对自归类节点做精确全名豁免不再被排除过滤误杀；v2.4.1 修复内置 Surfing 模板为完整原版（含管理面板与 TPROXY 接管字段），填槽保留原前缀、香港组自动排除中转、内网/直连默认不勾、面板缺失硬检查；v2.3.2 新增自定义分流（域名指定目标策略组，如把某网站指定走 AI 组）、规则命中模拟（输入域名看命中哪条规则走哪个组）、配置对比（两份 YAML 增删变化，订阅链接打码）
+| | |
+|---|---|
+| **两条可命名线路** | 默认「主线路 / 副线路」，名字随便改，IP/掩码/网关/DNS 一屏填全 |
+| **切换可验证** | 切换后回读配置并等待网关连通验证（断线重连有延迟，会耐心重试），失败自动回滚，可撤销上次切换 |
+| **DNS 主备分离** | 主 DNS 跟随网关，备 DNS 默认阿里云 223.5.5.5 |
+| **断网窗口短** | IP 不变时只换默认路由 |
+| **免安装** | 单文件 exe，可选开机自启（进托盘）、可选切换时禁用 IPv6 |
+| **配置本地保存** | `%AppData%\IPSwitcher\config.json`，切换日志同目录 |
+
+## 内置 YAML 节点工具
+
+主界面按钮或托盘菜单打开，纯本地运行，订阅链接不上传、不保存。
+
+- 给手机 Surfing / 软路由 OpenClash 两份 Clash/Mihomo 配置添加订阅、单个节点链接与内网节点
+- 按地区归类，删除/屏蔽过期节点，内网与群晖直连规则
+- 自定义分流（域名指定目标策略组）、规则命中模拟（输入域名看命中哪条规则走哪个组）、配置对比（两份 YAML 增删变化，订阅链接打码）
+- 生成后做 YAML 语法与逻辑检查，手机/软路由双菜单独立
 
 ## 适合谁
 
